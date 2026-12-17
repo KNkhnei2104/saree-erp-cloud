@@ -23,7 +23,7 @@ export default function OrdersPage() {
     const [{ data: p }, { data: o }, { data: j }] = await Promise.all([
       supabase.from('products').select('*'),
       supabase.from('orders').select('*, products(name, sku)').order('order_date', { ascending: false }),
-      supabase.from('printing_jobs').select('id, linked_amazon_order_id, product_id, order_country, customer_name, order_price_local, order_qty, products(name, sku)').not('linked_amazon_order_id', 'is', null).order('created_at', { ascending: false }),
+      supabase.from('printing_jobs').select('id, linked_amazon_order_id, product_id, order_country, customer_name, order_price_local, order_qty, products(name, sku)').is('deleted_at', null).not('linked_amazon_order_id', 'is', null).order('created_at', { ascending: false }),
     ]);
     setProducts(p || []); setOrders(o || []); setJobs(j || []);
   }

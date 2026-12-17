@@ -59,6 +59,23 @@ export default function PrintingJobWorkPage() {
     loadData();
   }
 
+  async function deleteJob(j: any) {
+    if (!confirm(`Challan ${j.challan_number} delete karvo?\n\nStock ni ginti aapo-aap sudhri jase. Tame pachho laavi shako chho (Restore).`)) return;
+    const ctx = await ensureCompanyAndProfile();
+    const { error } = await supabase.rpc('delete_printing_job', { p_job_id: j.id, p_user_id: ctx?.user.id });
+    if (error) return alert(error.message);
+    alert('Challan delete thai gayo. Niche "Deleted Challans" ma thi pacho laavi shakay.');
+    loadData();
+  }
+
+  async function restoreJob(j: any) {
+    const ctx = await ensureCompanyAndProfile();
+    const { error } = await supabase.rpc('restore_printing_job', { p_job_id: j.id, p_user_id: ctx?.user.id });
+    if (error) return alert(error.message);
+    alert(`Challan ${j.challan_number} pacho aavi gayo!`);
+    loadData();
+  }
+
   function startEditJob(j: any) {
     setEditJob({
       id: j.id, challan_number: j.challan_number, old_qty: j.qty_issued, min_qty: j.qty_received + j.qty_rejected,
@@ -169,7 +186,7 @@ export default function PrintingJobWorkPage() {
             <tr><th className="p-3">Challan</th><th className="p-3">Vendor</th><th className="p-3">Design</th><th className="p-3 text-right">Issued</th><th className="p-3 text-right">Rec</th><th className="p-3 text-right">Rej</th><th className="p-3 text-right">Pending</th><th className="p-3">Receive Return</th><th className="p-3"></th></tr>
           </thead>
           <tbody>
-            {jobs.map(j => (
+            {jobs.filter(j => !j.deleted_at).map(j => (
               <tr key={j.id} className="border-t">
                 <td className="p-3 font-medium">{j.challan_number}</td>
                 <td className="p-3">{j.vendor_name}</td>
@@ -187,12 +204,30 @@ export default function PrintingJobWorkPage() {
                     </div>
                   ) : 'Completed'}
                 </td>
-                <td className="p-3 whitespace-nowrap"><button type="button" onClick={() => startEditJob(j)} className="text-blue-700 underline text-xs">Edit</button> <a href={`/printing/challan?id=${j.id}`} target="_blank" className="text-emerald-700 underline text-xs ml-2">Print Challan</a></td>
+                <td className="p-3 whitespace-nowrap"><button type="button" onClick={() => startEditJob(j)} className="text-blue-700 underline text-xs">Edit</button> <a href={`/printing/challan?id=${j.id}`} target="_blank" className="text-emerald-700 underline text-xs ml-2">Print Challan</a> <button type="button" onClick={() => deleteJob(j)} className="text-rose-600 underline text-xs ml-2">Delete</button></td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      {jobs.some(j => j.deleted_at) && (
+        <div className="bg-white rounded-xl border shadow-sm overflow-x-auto">
+          <div className="p-3 font-bold border-b text-slate-700">Deleted Challans (pacha laavi shakay)</div>
+          <table className="w-full text-sm text-left">
+            <thead className="bg-slate-100"><tr><th className="p-3">Challan</th><th className="p-3">Vendor</th><th className="p-3">Design</th><th className="p-3 text-right">Issued</th><th className="p-3">Deleted On</th><th className="p-3"></th></tr></thead>
+            <tbody>
+              {jobs.filter(j => j.deleted_at).map(j => (
+                <tr key={j.id} className="border-t text-slate-500">
+                  <td className="p-3 font-medium line-through">{j.challan_number}</td><td className="p-3">{j.vendor_name}</td><td className="p-3">{j.design_number}</td>
+                  <td className="p-3 text-right">{j.qty_issued}</td><td className="p-3">{new Date(j.deleted_at).toLocaleDateString('en-IN')}</td>
+                  <td className="p-3"><button type="button" onClick={() => restoreJob(j)} className="bg-emerald-600 text-white px-3 py-1 rounded text-xs font-semibold">Restore</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

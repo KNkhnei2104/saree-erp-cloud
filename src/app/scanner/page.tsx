@@ -20,13 +20,13 @@ export default function ScannerPage() {
 
     if (prod) {
       const [{ data: jobs }, { data: orders }] = await Promise.all([
-        supabase.from('printing_jobs').select('*').eq('product_id', prod.id),
+        supabase.from('printing_jobs').select('*').is('deleted_at', null).eq('product_id', prod.id),
         supabase.from('orders').select('*').eq('product_id', prod.id),
       ]);
       setResult({ type: 'PRODUCT', item: prod, jobs: jobs || [], orders: orders || [] });
       setQrUrl(await QRCode.toDataURL(`SAREE:${prod.sku}`, { width: 180 }));
     } else if (grey) {
-      const { data: jobs } = await supabase.from('printing_jobs').select('*').eq('grey_purchase_id', grey.id);
+      const { data: jobs } = await supabase.from('printing_jobs').select('*').is('deleted_at', null).eq('grey_purchase_id', grey.id);
       setResult({ type: 'GREY', item: grey, jobs: jobs || [] });
       setQrUrl(await QRCode.toDataURL(`SAREE:${grey.stock_code}`, { width: 180 }));
     } else {

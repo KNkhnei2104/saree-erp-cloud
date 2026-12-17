@@ -13,7 +13,7 @@ export default function DashboardPage() {
       const [{ data: grey }, { data: products }, { data: jobs }, { data: orders }, { data: expenses }] = await Promise.all([
         supabase.from('grey_purchases').select('*'),
         supabase.from('products').select('*'),
-        supabase.from('printing_jobs').select('*'),
+        supabase.from('printing_jobs').select('*').is('deleted_at', null),
         supabase.from('orders').select('*'),
         supabase.from('expenses').select('*'),
       ]);
