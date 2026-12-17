@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { ensureCompanyAndProfile } from '@/lib/bootstrap';
+import { COUNTRIES, CountryCode } from '@/lib/calculations';
 
 const inr = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
 const csvCell = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -99,15 +100,15 @@ export default function ReportsPage() {
       <div className="bg-white rounded-xl border overflow-x-auto">
         <div className="p-3 font-bold border-b">Amazon Orders</div>
         <table className="w-full text-sm text-left">
-          <thead className="bg-slate-100"><tr><th className="p-2">Photo</th><th className="p-2">Order ID</th><th className="p-2">Date</th><th className="p-2">Customer</th><th className="p-2">Country</th><th className="p-2">SKU</th><th className="p-2 text-right">Qty</th><th className="p-2 text-right">Profit</th><th className="p-2">Status</th></tr></thead>
+          <thead className="bg-slate-100"><tr><th className="p-2">Photo</th><th className="p-2">Order ID</th><th className="p-2">Date</th><th className="p-2">Customer</th><th className="p-2">Country</th><th className="p-2">SKU</th><th className="p-2 text-right">Qty</th><th className="p-2 text-right">Price (local)</th><th className="p-2 text-right">Profit</th><th className="p-2">Status</th></tr></thead>
           <tbody>
             {mo.map(o => (
               <tr key={o.id} className="border-t">
                 <td className="p-2">{thumb(o.products)}</td><td className="p-2 font-medium">{o.amazon_order_id}</td><td className="p-2">{o.order_date}</td><td className="p-2">{o.customer_name || '-'}</td><td className="p-2">{o.country}</td><td className="p-2">{o.products?.sku || o.amazon_sku}</td>
-                <td className="p-2 text-right">{o.qty}</td><td className="p-2 text-right font-bold text-emerald-700">{inr(Number(o.cost_snapshot?.np || 0))}</td><td className="p-2">{o.order_status}</td>
+                <td className="p-2 text-right">{o.qty}</td><td className="p-2 text-right">{(COUNTRIES[o.country as CountryCode] || COUNTRIES.US).symbol}{o.selling_price_local}</td><td className={`p-2 text-right font-bold ${Number(o.cost_snapshot?.np || 0) < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>{Number(o.cost_snapshot?.np || 0) < 0 ? '-' : ''}{inr(Math.abs(Number(o.cost_snapshot?.np || 0)))}</td><td className="p-2">{o.order_status}</td>
               </tr>
             ))}
-            {mo.length === 0 && <tr><td colSpan={9} className="p-4 text-center text-slate-500">Aa mahina ma koi order nathi.</td></tr>}
+            {mo.length === 0 && <tr><td colSpan={10} className="p-4 text-center text-slate-500">Aa mahina ma koi order nathi.</td></tr>}
           </tbody>
         </table>
       </div>

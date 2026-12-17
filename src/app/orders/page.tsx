@@ -12,6 +12,14 @@ export default function OrdersPage() {
   const [orders, setOrders] = useState<any[]>([]);
   const [jobs, setJobs] = useState<any[]>([]);
   const [delOrders, setDelOrders] = useState<any[]>([]);
+  const [statusFilter, setStatusFilter] = useState<string>('All');
+  const [pendingStatus, setPendingStatus] = useState<Record<string, string>>({});
+  const STATUSES = ['Pending', 'Printing Required', 'Shipped', 'Delivered', 'Returned', 'Cancelled'];
+  const STATUS_COLOR: Record<string, string> = {
+    'Pending': 'bg-amber-100 text-amber-800 border-amber-300', 'Printing Required': 'bg-purple-100 text-purple-800 border-purple-300',
+    'Shipped': 'bg-blue-100 text-blue-800 border-blue-300', 'Delivered': 'bg-emerald-100 text-emerald-800 border-emerald-300',
+    'Returned': 'bg-orange-100 text-orange-800 border-orange-300', 'Cancelled': 'bg-rose-100 text-rose-800 border-rose-300',
+  };
   const [editOrd, setEditOrd] = useState<any>(null);
   const [form, setForm] = useState({
     amazon_order_id: '', order_date: new Date().toISOString().slice(0, 10),
@@ -155,8 +163,11 @@ export default function OrdersPage() {
       p_order_id: orderId, p_new_status: newStatus, p_user_id: ctx?.user.id
     });
     if (error) return alert(error.message);
+    setPendingStatus(prev => { const n = { ...prev }; delete n[orderId]; return n; });
     load();
   }
+
+  const shownOrders = statusFilter === 'All' ? orders : orders.filter(o => o.order_status === statusFilter);
 
   return (
     <div className="p-6 space-y-6">
@@ -172,7 +183,7 @@ export default function OrdersPage() {
         <select className="border rounded p-2 col-span-2 md:col-span-6 bg-amber-50" defaultValue="" onChange={e => pickJob(e.target.value)}>
           <option value="">Printing ma nakhel Amazon ID select karo (badhi detail aapo-aap aavse)</option>
           {jobs.filter(j => !orders.some(o => o.amazon_order_id === j.linked_amazon_order_id && o.product_id === j.product_id)).map(j => (
-            <option key={j.id} value={j.id}>{j.linked_amazon_order_id} · {j.products?.sku || ''} · {j.order_country || ''} · {j.customer_name || ''} · qty {j.order_qty || ''}</option>
+            <option key={j.id} value={j.id}>{j.linked_amazon_order_id} · {j.products?.sku || ''} · {j.order_country || ''} · {j.customer_name || ''} · qty {j.order_qty || ''}{j.order_price_local != null ? ` · ${(COUNTRIES[(j.order_country || 'US') as CountryCode] || COUNTRIES.US).symbol.trim()}${j.order_price_local}` : ''}</option>
           ))}
         </select>
         <input placeholder="Amazon Order ID" className="border rounded p-2" value={form.amazon_order_id} onChange={e => setForm({ ...form, amazon_order_id: e.target.value })} required />
@@ -185,7 +196,7 @@ export default function OrdersPage() {
         </select>
         <input type="number" min={1} placeholder="Qty" className="border rounded p-2" value={form.qty} onChange={e => setForm({ ...form, qty: +e.target.value })} />
         <input placeholder="Customer Name" className="border rounded p-2" value={form.customer_name} onChange={e => setForm({ ...form, customer_name: e.target.value })} />
-        <input type="number" step="any" placeholder="Price (Local)" className="border rounded p-2" value={form.selling_price_local} onChange={e => setForm({ ...form, selling_price_local: +e.target.value })} />
+        <div className="relative"><span className="absolute left-2 top-2.5 text-xs font-bold text-slate-500 pointer-events-none">{COUNTRIES[form.country as CountryCode].symbol.trim()}</span><input type="number" step="any" placeholder="Price (Local)" className="border rounded p-2 w-full pl-12" value={form.selling_price_local} onChange={e => setForm({ ...form, selling_price_local: +e.target.value })} /></div>
         <button type="submit" className="bg-amber-500 font-semibold rounded-lg">Add Order</button>
       </form>
 
@@ -196,12 +207,25 @@ export default function OrdersPage() {
           <select className="border rounded p-2" value={editOrd.country} onChange={e => setEditOrd({ ...editOrd, country: e.target.value })}>
             {(Object.keys(COUNTRIES) as CountryCode[]).map(k => <option key={k} value={k}>{COUNTRIES[k].name}</option>)}
           </select>
-          <input type="number" step="any" placeholder="Price (Local)" className="border rounded p-2" value={editOrd.selling_price_local} onChange={e => setEditOrd({ ...editOrd, selling_price_local: e.target.value })} />
+          <div className="relative"><span className="absolute left-2 top-2.5 text-xs font-bold text-slate-500 pointer-events-none">{COUNTRIES[editOrd.country as CountryCode].symbol.trim()}</span><input type="number" step="any" placeholder="Price (Local)" className="border rounded p-2 w-full pl-12" value={editOrd.selling_price_local} onChange={e => setEditOrd({ ...editOrd, selling_price_local: e.target.value })} /></div>
           <input type="date" className="border rounded p-2" value={editOrd.order_date} onChange={e => setEditOrd({ ...editOrd, order_date: e.target.value })} />
           <select className="border rounded p-2" value={editOrd.payment_status} onChange={e => setEditOrd({ ...editOrd, payment_status: e.target.value })}><option value="No">Payment: No</option><option value="Yes">Payment: Yes</option></select>
           <div className="flex gap-2"><button type="submit" className="bg-amber-500 font-semibold px-4 rounded-lg">Update</button><button type="button" onClick={() => setEditOrd(null)} className="border px-3 rounded-lg">Cancel</button></div>
         </form>
       )}
+
+      <div className="flex flex-wrap gap-2">
+        {['All', ...STATUSES].map(st => {
+          const n = st === 'All' ? orders.length : orders.filter(o => o.order_status === st).length;
+          const on = statusFilter === st;
+          return (
+            <button key={st} type="button" onClick={() => setStatusFilter(st)}
+              className={`px-3 py-1.5 rounded-full border text-sm font-semibold ${on ? 'bg-slate-800 text-white border-slate-800' : (STATUS_COLOR[st] || 'bg-white text-slate-700 border-slate-300')}`}>
+              {st} ({n})
+            </button>
+          );
+        })}
+      </div>
 
       <div className="bg-white rounded-xl border shadow-sm overflow-x-auto">
         <table className="w-full text-sm text-left">
@@ -209,7 +233,7 @@ export default function OrdersPage() {
             <tr><th className="p-3">Order ID</th><th className="p-3">Date</th><th className="p-3">SKU</th><th className="p-3">Customer</th><th className="p-3">Country</th><th className="p-3 text-right">Qty</th><th className="p-3 text-right">Profit ₹</th><th className="p-3">Status</th><th className="p-3"></th></tr>
           </thead>
           <tbody>
-            {orders.map(o => (
+            {shownOrders.map(o => (
               <tr key={o.id} className="border-t">
                 <td className="p-3 font-medium">{o.amazon_order_id}</td>
                 <td className="p-3">{o.order_date}</td>
@@ -217,15 +241,24 @@ export default function OrdersPage() {
                 <td className="p-3">{o.customer_name || '-'}</td>
                 <td className="p-3">{COUNTRIES[o.country as CountryCode]?.name}</td>
                 <td className="p-3 text-right">{o.qty}</td>
-                <td className="p-3 text-right font-bold text-emerald-700">₹{Math.round(o.cost_snapshot?.np || 0)}</td>
+                <td className={`p-3 text-right font-bold ${(o.cost_snapshot?.np || 0) < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>{(o.cost_snapshot?.np || 0) < 0 ? '-' : ''}₹{Math.abs(Math.round(o.cost_snapshot?.np || 0)).toLocaleString('en-IN')}</td>
                 <td className="p-3">
-                  <select className="border rounded p-1" value={o.order_status} onChange={e => changeStatus(o.id, e.target.value)}>
-                    {['Pending', 'Printing Required', 'Shipped', 'Delivered', 'Returned', 'Cancelled'].map(s => <option key={s} value={s}>{s}</option>)}
-                  </select>
+                  <div className="flex items-center gap-2 whitespace-nowrap">
+                    <select className="border rounded p-1" value={pendingStatus[o.id] ?? o.order_status} onChange={e => setPendingStatus(prev => ({ ...prev, [o.id]: e.target.value }))}>
+                      {STATUSES.map(st => <option key={st} value={st}>{st}</option>)}
+                    </select>
+                    {pendingStatus[o.id] && pendingStatus[o.id] !== o.order_status && (
+                      <>
+                        <button type="button" onClick={() => changeStatus(o.id, pendingStatus[o.id])} className="bg-emerald-600 text-white px-3 py-1 rounded text-xs font-semibold">Confirm</button>
+                        <button type="button" onClick={() => setPendingStatus(prev => { const n = { ...prev }; delete n[o.id]; return n; })} className="border px-2 py-1 rounded text-xs">Cancel</button>
+                      </>
+                    )}
+                  </div>
                 </td>
                 <td className="p-3"><button type="button" onClick={() => startEditOrder(o)} className="text-blue-700 underline text-xs">Edit</button> <button type="button" onClick={() => deleteOrder(o)} className="text-rose-600 underline text-xs ml-2">Delete</button></td>
               </tr>
             ))}
+            {shownOrders.length === 0 && <tr><td colSpan={10} className="p-6 text-center text-slate-500">Aa status ma koi order nathi.</td></tr>}
           </tbody>
         </table>
       </div>

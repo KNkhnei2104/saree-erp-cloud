@@ -2,14 +2,19 @@
 import React, { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { ensureCompanyAndProfile } from '@/lib/bootstrap';
+import { COUNTRIES, CountryCode } from '@/lib/calculations';
 
 export default function DashboardPage() {
   const supabase = createClient();
   const [data, setData] = useState<any>({ grey: [], products: [], jobs: [], orders: [], expenses: [] });
+  const [rates, setRates] = useState<Record<string, number>>({ USD: 84 });
+  const [cur, setCur] = useState<'INR' | 'USD'>('INR');
 
   useEffect(() => {
     (async () => {
-      await ensureCompanyAndProfile();
+      const ctx = await ensureCompanyAndProfile();
+      if (ctx?.company?.rates) setRates(ctx.company.rates);
+      try { if (localStorage.getItem('dash_cur') === 'USD') setCur('USD'); } catch {}
       const [{ data: grey }, { data: products }, { data: jobs }, { data: orders }, { data: expenses }] = await Promise.all([
         supabase.from('grey_purchases').select('*').is('deleted_at', null),
         supabase.from('products').select('*').is('deleted_at', null),
@@ -30,6 +35,30 @@ export default function DashboardPage() {
   const dispatchedStock = data.products.reduce((s: number, p: any) => s + p.dispatched_qty, 0);
   const damagedStock = data.products.reduce((s: number, p: any) => s + p.damaged_qty, 0);
 
+  function chooseCur(c: 'INR' | 'USD') { setCur(c); try { localStorage.setItem('dash_cur', c); } catch {} }
+  const usd = rates.USD || 84;
+  const money = (inr: number) => {
+    const a = Math.abs(inr);
+    const t = cur === 'INR'
+      ? `₹${Math.round(a).toLocaleString('en-IN')}`
+      : `$${(a / usd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    return inr < 0 ? `-${t}` : t;
+  };
+  const isSold = (o: any) => o.order_status === 'Shipped' || o.order_status === 'Delivered';
+  const orderProfit = (o: any) => isSold(o) ? (o.cost_snapshot?.np || 0)
+    : o.order_status === 'Returned' ? -((o.cost_snapshot?.ship || 0) + (o.cost_snapshot?.ads || 0)) : 0;
+  const byCountry = (Object.keys(COUNTRIES) as CountryCode[]).map(k => {
+    const all = data.orders.filter((o: any) => o.country === k);
+    const sold = all.filter(isSold);
+    return {
+      k, qty: sold.reduce((s: number, o: any) => s + o.qty, 0),
+      local: sold.reduce((s: number, o: any) => s + Number(o.selling_price_local) * o.qty, 0),
+      sales: sold.reduce((s: number, o: any) => s + (o.cost_snapshot?.P || 0), 0),
+      profit: all.reduce((s: number, o: any) => s + orderProfit(o), 0),
+      count: all.length,
+    };
+  }).filter(c => c.count > 0);
+
   const soldOrders = data.orders.filter((o: any) => o.order_status === 'Shipped' || o.order_status === 'Delivered');
   const totalSales = soldOrders.reduce((s: number, o: any) => s + (o.cost_snapshot?.P || 0), 0);
   const netProfit = data.orders.reduce((s: number, o: any) => {
@@ -47,13 +76,26 @@ export default function DashboardPage() {
     ['Reserved for Amazon', reservedStock],
     ['Dispatched Stock', dispatchedStock],
     ['Damaged / Rejected', damagedStock],
-    ['Amazon Total Sales', `₹${Math.round(totalSales).toLocaleString('en-IN')}`],
-    ['Amazon Net Profit', `₹${Math.round(netProfit).toLocaleString('en-IN')}`],
   ];
 
   return (
     <div className="p-6 space-y-6">
-      <h1 className="text-2xl font-bold">Live Inventory & Global Profit Dashboard</h1>
+      <div className="flex flex-wrap justify-between items-center gap-3">
+        <h1 className="text-2xl font-bold">Live Inventory & Global Profit Dashboard</h1>
+        <div className="inline-flex rounded-lg overflow-hidden border border-slate-300 text-sm font-semibold" role="group" aria-label="Currency">
+          <button type="button" onClick={() => chooseCur('INR')} className={`px-4 py-2 ${cur === 'INR' ? 'bg-amber-500 text-slate-900' : 'bg-white text-slate-600'}`}>₹ Rupees</button>
+          <button type="button" onClick={() => chooseCur('USD')} className={`px-4 py-2 ${cur === 'USD' ? 'bg-amber-500 text-slate-900' : 'bg-white text-slate-600'}`}>$ Dollar</button>
+        </div>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="bg-white p-4 rounded-xl border shadow-sm"><div className="text-xs text-slate-500">Amazon Total Sales</div><div className="text-2xl font-bold mt-1">{money(totalSales)}</div></div>
+        <div className="bg-white p-4 rounded-xl border shadow-sm"><div className="text-xs text-slate-500">Total Cost</div><div className="text-2xl font-bold mt-1">{money(totalSales - netProfit)}</div></div>
+        <div className={`p-4 rounded-xl border shadow-sm ${netProfit >= 0 ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200'}`}>
+          <div className="text-xs text-slate-500">{netProfit >= 0 ? 'Net Profit' : 'Net Loss'}</div>
+          <div className={`text-2xl font-bold mt-1 ${netProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>{money(netProfit)}</div>
+          <div className="text-xs text-slate-500 mt-1">{cur === 'USD' ? `1 $ = ₹${usd}` : `Sales ma thi kharcha kadhi ne`}</div>
+        </div>
+      </div>
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         {stockCards.map(([label, val]) => (
           <div key={String(label)} className="bg-white p-4 rounded-xl border shadow-sm">
@@ -62,6 +104,28 @@ export default function DashboardPage() {
           </div>
         ))}
       </div>
+
+      {byCountry.length > 0 && (
+        <div className="bg-white p-4 rounded-xl border shadow-sm overflow-x-auto">
+          <h2 className="font-bold mb-3">Country-Wise Sales & Profit / Loss</h2>
+          <table className="w-full text-sm text-left">
+            <thead className="bg-slate-50 text-slate-600">
+              <tr><th className="p-2">Country</th><th className="p-2 text-right">Sold Qty</th><th className="p-2 text-right">Sales (local currency)</th><th className="p-2 text-right">Sales ({cur === 'INR' ? '₹' : '$'})</th><th className="p-2 text-right">Profit / Loss ({cur === 'INR' ? '₹' : '$'})</th></tr>
+            </thead>
+            <tbody>
+              {byCountry.map(c => (
+                <tr key={c.k} className="border-t">
+                  <td className="p-2 font-medium">{COUNTRIES[c.k].name}</td>
+                  <td className="p-2 text-right">{c.qty}</td>
+                  <td className="p-2 text-right">{COUNTRIES[c.k].symbol}{c.local.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</td>
+                  <td className="p-2 text-right">{money(c.sales)}</td>
+                  <td className={`p-2 text-right font-bold ${c.profit >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>{money(c.profit)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div className="bg-white p-4 rounded-xl border shadow-sm">

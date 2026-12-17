@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { ensureCompanyAndProfile } from '@/lib/bootstrap';
+import { COUNTRIES, CountryCode } from '@/lib/calculations';
 
 export default function PrintingJobWorkPage() {
   const supabase = createClient();
@@ -157,7 +158,7 @@ export default function PrintingJobWorkPage() {
         <div><label className="text-xs font-semibold">Linked Amazon Order ID</label><input className="w-full border rounded p-2" value={form.linked_amazon_order_id} onChange={e => setForm({ ...form, linked_amazon_order_id: e.target.value })} /></div>
         <div><label className="text-xs font-semibold">Order Country</label><select className="w-full border rounded p-2" value={form.order_country} onChange={e => setForm({ ...form, order_country: e.target.value })}>{['US','UK','AE','CA','AU'].map(c => <option key={c} value={c}>{c}</option>)}</select></div>
         <div><label className="text-xs font-semibold">Customer Name</label><input className="w-full border rounded p-2" value={form.customer_name} onChange={e => setForm({ ...form, customer_name: e.target.value })} /></div>
-        <div><label className="text-xs font-semibold">Selling Price (local)</label><input type="number" step="any" className="w-full border rounded p-2" value={form.order_price_local} onChange={e => setForm({ ...form, order_price_local: e.target.value })} /></div>
+        <div><label className="text-xs font-semibold">Selling Price ({(COUNTRIES[form.order_country as CountryCode] || COUNTRIES.US).symbol.trim()} {(COUNTRIES[form.order_country as CountryCode] || COUNTRIES.US).currency})</label><input type="number" step="any" className="w-full border rounded p-2" value={form.order_price_local} onChange={e => setForm({ ...form, order_price_local: e.target.value })} /></div>
         <div><label className="text-xs font-semibold">Order Qty</label><input type="number" min={1} className="w-full border rounded p-2" value={form.order_qty} onChange={e => setForm({ ...form, order_qty: e.target.value })} /></div>
         <div><label className="text-xs font-semibold">Expected Return</label><input type="date" className="w-full border rounded p-2" value={form.expected_delivery_date} onChange={e => setForm({ ...form, expected_delivery_date: e.target.value })} /></div>
         <div className="md:col-span-2 flex items-end"><button type="submit" className="bg-amber-500 font-semibold px-6 py-2 rounded-lg">Issue Printing Challan</button></div>
@@ -173,7 +174,7 @@ export default function PrintingJobWorkPage() {
           <div><label className="text-xs font-semibold">Amazon Order ID</label><input className="w-full border rounded p-2" value={editJob.linked_amazon_order_id} onChange={e => setEditJob({ ...editJob, linked_amazon_order_id: e.target.value })} /></div>
           <div><label className="text-xs font-semibold">Order Country</label><select className="w-full border rounded p-2" value={editJob.order_country} onChange={e => setEditJob({ ...editJob, order_country: e.target.value })}>{['US','UK','AE','CA','AU'].map(c => <option key={c} value={c}>{c}</option>)}</select></div>
           <div><label className="text-xs font-semibold">Customer Name</label><input className="w-full border rounded p-2" value={editJob.customer_name} onChange={e => setEditJob({ ...editJob, customer_name: e.target.value })} /></div>
-          <div><label className="text-xs font-semibold">Selling Price (local)</label><input type="number" step="any" className="w-full border rounded p-2" value={editJob.order_price_local} onChange={e => setEditJob({ ...editJob, order_price_local: e.target.value })} /></div>
+          <div><label className="text-xs font-semibold">Selling Price ({(COUNTRIES[editJob.order_country as CountryCode] || COUNTRIES.US).symbol.trim()} {(COUNTRIES[editJob.order_country as CountryCode] || COUNTRIES.US).currency})</label><input type="number" step="any" className="w-full border rounded p-2" value={editJob.order_price_local} onChange={e => setEditJob({ ...editJob, order_price_local: e.target.value })} /></div>
           <div><label className="text-xs font-semibold">Order Qty</label><input type="number" min={1} className="w-full border rounded p-2" value={editJob.order_qty} onChange={e => setEditJob({ ...editJob, order_qty: e.target.value })} /></div>
           <div className="md:col-span-2"><label className="text-xs font-semibold">Notes</label><input className="w-full border rounded p-2" value={editJob.notes} onChange={e => setEditJob({ ...editJob, notes: e.target.value })} /></div>
           <div className="flex items-end gap-2"><button type="submit" className="bg-amber-500 font-semibold px-5 py-2 rounded-lg">Update Challan</button><button type="button" onClick={() => setEditJob(null)} className="border px-4 py-2 rounded-lg">Cancel</button></div>
