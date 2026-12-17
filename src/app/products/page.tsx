@@ -2,18 +2,21 @@
 import React, { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { ensureCompanyAndProfile } from '@/lib/bootstrap';
+import { uploadDesignPhoto } from '@/lib/photos';
 import { COUNTRIES, CountryCode, calcManufacturingCost, calcCountryEconomics } from '@/lib/calculations';
 
 export default function ProductsPage() {
   const supabase = createClient();
   const [company, setCompany] = useState<any>(null);
   const [products, setProducts] = useState<any[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [form, setForm] = useState<any>({
     name: '', sku: '', design_number: '', fabric_name: 'Organza Crepe Silk',
     colour: 'Peach Floral', digital_print_design: 'Floral Blossom',
     fabric_rate_per_m: 120, fabric_meters: 6.3, print_rate_per_m: 45,
     blouse_cost: 80, stitching_cost: 60, packaging_cost: 45, labour_cost: 50, other_cost: 20,
-    ad_budget_override: 0, target_margin: 25, launch_qty: 50,
+    ad_budget_override: 0, target_margin: 25, launch_qty: 50, images: [] as string[],
     prices: { US: 49.99, UK: 39.99, AE: 179, CA: 64.99, AU: 74.99 }
   });
 
@@ -26,8 +29,43 @@ export default function ProductsPage() {
 
   useEffect(() => { load(); }, []);
 
+  const EDIT_KEYS = ['name','sku','design_number','fabric_name','colour','digital_print_design','fabric_rate_per_m','fabric_meters','print_rate_per_m','blouse_cost','stitching_cost','packaging_cost','labour_cost','other_cost','ad_budget_override','target_margin','launch_qty','prices','images'];
+  function startEdit(p: any) {
+    const f: any = {};
+    EDIT_KEYS.forEach(k => { if (p[k] !== undefined && p[k] !== null) f[k] = p[k]; });
+    setForm({ ...form, ...f });
+    setEditingId(p.id);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  async function handlePhotos(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (!files.length || !company) return;
+    setUploading(true);
+    try {
+      const urls: string[] = [];
+      for (const f of files) urls.push(await uploadDesignPhoto(f, company.id));
+      setForm((prev: any) => ({ ...prev, images: [...(prev.images || []), ...urls].slice(0, 4) }));
+    } catch (err: any) {
+      alert('Photo upload na thayo: ' + (err?.message || err));
+    }
+    setUploading(false);
+  }
+
   async function saveProduct(e: React.FormEvent) {
     e.preventDefault();
+    if (editingId) {
+      const payload: any = {};
+      EDIT_KEYS.forEach(k => { if (form[k] !== undefined) payload[k] = form[k]; });
+      payload.qr_code = `SAREE:${form.sku}`;
+      payload.barcode = form.sku.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+      const { error: ue } = await supabase.from('products').update(payload).eq('id', editingId);
+      if (ue) return alert(ue.message);
+      alert('Saree Design update thai gayu!');
+      setEditingId(null); load();
+      return;
+    }
     const { error } = await supabase.from('products').upsert({
       company_id: company.id,
       ...form,
@@ -60,6 +98,25 @@ export default function ProductsPage() {
           <div><label className="text-xs font-semibold">Other Cost ₹</label><input type="number" className="w-full border rounded p-2" value={form.other_cost} onChange={e => setForm({ ...form, other_cost: +e.target.value })} /></div>
         </div>
 
+        <div className="pt-2 border-t">
+          <label className="text-xs font-semibold block mb-1">Design Photo (max 4) - challan ane report ma print thase</label>
+          <div className="flex flex-wrap gap-3 items-center">
+            {(form.images || []).map((u: string, i: number) => (
+              <div key={u} className="relative">
+                <img src={u} alt="design" className="w-24 h-24 object-cover rounded border" />
+                <button type="button" onClick={() => setForm({ ...form, images: form.images.filter((_: string, k: number) => k !== i) })}
+                  className="absolute -top-2 -right-2 bg-rose-600 text-white rounded-full w-6 h-6 text-xs">x</button>
+              </div>
+            ))}
+            {(form.images || []).length < 4 && (
+              <label className="w-24 h-24 border-2 border-dashed rounded flex items-center justify-center text-xs text-slate-500 cursor-pointer text-center p-1">
+                {uploading ? 'Uploading...' : '+ Photo'}
+                <input type="file" accept="image/*" multiple className="hidden" onChange={handlePhotos} disabled={uploading} />
+              </label>
+            )}
+          </div>
+        </div>
+
         <div className="grid grid-cols-5 gap-3 pt-2 border-t">
           {(Object.keys(COUNTRIES) as CountryCode[]).map(k => (
             <div key={k}>
@@ -89,23 +146,25 @@ export default function ProductsPage() {
           </div>
         )}
 
-        <button type="submit" className="bg-amber-500 font-semibold px-6 py-2 rounded-lg">Save Saree Design</button>
+        <button type="submit" className="bg-amber-500 font-semibold px-6 py-2 rounded-lg">{editingId ? 'Update Saree Design' : 'Save Saree Design'}</button>
+        {editingId && <button type="button" onClick={() => setEditingId(null)} className="ml-2 border px-4 py-2 rounded-lg">Cancel edit</button>}
       </form>
 
       <div className="bg-white rounded-xl border shadow-sm overflow-x-auto">
         <table className="w-full text-sm text-left">
           <thead className="bg-slate-100">
-            <tr><th className="p-3">Design / SKU</th><th className="p-3">Name</th><th className="p-3 text-right">Mfg ₹</th><th className="p-3 text-right">Ready</th><th className="p-3 text-right">Reserved</th><th className="p-3 text-right">Dispatched</th></tr>
+            <tr><th className="p-3">Design / SKU</th><th className="p-3">Name</th><th className="p-3 text-right">Mfg ₹</th><th className="p-3 text-right">Ready</th><th className="p-3 text-right">Reserved</th><th className="p-3 text-right">Dispatched</th><th className="p-3"></th></tr>
           </thead>
           <tbody>
             {products.map(p => (
               <tr key={p.id} className="border-t">
-                <td className="p-3 font-bold">{p.design_number}<div className="text-xs font-normal text-slate-500">{p.sku}</div></td>
+                <td className="p-3 font-bold"><div className="flex items-center gap-2">{p.images?.[0] ? <img src={p.images[0]} alt="" className="w-12 h-12 object-cover rounded border" /> : <div className="w-12 h-12 rounded border bg-slate-100" />}<div>{p.design_number}<div className="text-xs font-normal text-slate-500">{p.sku}</div></div></div></td>
                 <td className="p-3">{p.name}</td>
                 <td className="p-3 text-right">₹{calcManufacturingCost(p).toFixed(0)}</td>
                 <td className="p-3 text-right font-bold text-emerald-700">{p.ready_qty}</td>
                 <td className="p-3 text-right text-amber-600">{p.reserved_qty}</td>
                 <td className="p-3 text-right">{p.dispatched_qty}</td>
+                <td className="p-3 text-right"><button type="button" onClick={() => startEdit(p)} className="text-blue-700 underline text-xs">Edit</button></td>
               </tr>
             ))}
           </tbody>

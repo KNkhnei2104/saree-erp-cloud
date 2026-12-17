@@ -10,22 +10,62 @@ export default function OrdersPage() {
   const [company, setCompany] = useState<any>(null);
   const [products, setProducts] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
+  const [jobs, setJobs] = useState<any[]>([]);
+  const [editOrd, setEditOrd] = useState<any>(null);
   const [form, setForm] = useState({
     amazon_order_id: '', order_date: new Date().toISOString().slice(0, 10),
-    product_id: '', country: 'US' as CountryCode, qty: 1, selling_price_local: 49.99, payment_status: 'No'
+    product_id: '', country: 'US' as CountryCode, qty: 1, selling_price_local: 49.99, payment_status: 'No', customer_name: ''
   });
 
   async function load() {
     const ctx = await ensureCompanyAndProfile();
     setCompany(ctx?.company);
-    const [{ data: p }, { data: o }] = await Promise.all([
+    const [{ data: p }, { data: o }, { data: j }] = await Promise.all([
       supabase.from('products').select('*'),
       supabase.from('orders').select('*, products(name, sku)').order('order_date', { ascending: false }),
+      supabase.from('printing_jobs').select('id, linked_amazon_order_id, product_id, order_country, customer_name, order_price_local, order_qty, products(name, sku)').not('linked_amazon_order_id', 'is', null).order('created_at', { ascending: false }),
     ]);
-    setProducts(p || []); setOrders(o || []);
+    setProducts(p || []); setOrders(o || []); setJobs(j || []);
   }
 
   useEffect(() => { load(); }, []);
+
+  function startEditOrder(o: any) {
+    setEditOrd({ id: o.id, label: `${o.amazon_order_id} · ${o.products?.sku || o.amazon_sku} · qty ${o.qty}`,
+      product_id: o.product_id, qty: o.qty, customer_name: o.customer_name || '', country: o.country,
+      selling_price_local: Number(o.selling_price_local), order_date: o.order_date, payment_status: o.payment_status });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  async function saveEditOrder(e: React.FormEvent) {
+    e.preventDefault();
+    const prod = products.find(x => x.id === editOrd.product_id);
+    if (!prod || !company) return alert('Product malyo nahi');
+    const eco = calcCountryEconomics(prod, editOrd.country, Number(editOrd.selling_price_local), company.rates, company.country_cfg);
+    ['P', 'mfg', 'ship', 'duty', 'fees', 'ads', 'tot', 'np'].forEach((k: any) => (eco as any)[k] *= editOrd.qty);
+    const { error } = await supabase.from('orders').update({
+      customer_name: editOrd.customer_name || null, country: editOrd.country,
+      selling_price_local: Number(editOrd.selling_price_local), order_date: editOrd.order_date,
+      payment_status: editOrd.payment_status, cost_snapshot: eco,
+    }).eq('id', editOrd.id);
+    if (error) return alert(error.message);
+    alert('Order update thai gayo!');
+    setEditOrd(null); load();
+  }
+
+  function pickJob(id: string) {
+    const j = jobs.find(x => x.id === id);
+    if (!j) return;
+    setForm({
+      ...form,
+      amazon_order_id: j.linked_amazon_order_id || '',
+      product_id: j.product_id || '',
+      country: (j.order_country || 'US') as CountryCode,
+      qty: j.order_qty || 1,
+      selling_price_local: j.order_price_local != null ? Number(j.order_price_local) : form.selling_price_local,
+      customer_name: j.customer_name || '',
+    });
+  }
 
   async function addOrder(e: React.FormEvent) {
     e.preventDefault();
@@ -43,6 +83,10 @@ export default function OrdersPage() {
       p_cost_snapshot: eco, p_user_id: ctx?.user.id
     });
     if (error) return alert(error.message);
+    if (form.customer_name) {
+      await supabase.from('orders').update({ customer_name: form.customer_name })
+        .eq('amazon_order_id', form.amazon_order_id).eq('product_id', prod.id);
+    }
     alert('Order saved! Ready stock reserved automatically if available.');
     load();
   }
@@ -103,6 +147,12 @@ export default function OrdersPage() {
       </div>
 
       <form onSubmit={addOrder} className="bg-white p-5 rounded-xl border shadow-sm grid grid-cols-2 md:grid-cols-6 gap-3">
+        <select className="border rounded p-2 col-span-2 md:col-span-6 bg-amber-50" defaultValue="" onChange={e => pickJob(e.target.value)}>
+          <option value="">Printing ma nakhel Amazon ID select karo (badhi detail aapo-aap aavse)</option>
+          {jobs.filter(j => !orders.some(o => o.amazon_order_id === j.linked_amazon_order_id && o.product_id === j.product_id)).map(j => (
+            <option key={j.id} value={j.id}>{j.linked_amazon_order_id} · {j.products?.sku || ''} · {j.order_country || ''} · {j.customer_name || ''} · qty {j.order_qty || ''}</option>
+          ))}
+        </select>
         <input placeholder="Amazon Order ID" className="border rounded p-2" value={form.amazon_order_id} onChange={e => setForm({ ...form, amazon_order_id: e.target.value })} required />
         <select className="border rounded p-2" value={form.product_id} onChange={e => setForm({ ...form, product_id: e.target.value })} required>
           <option value="">Select Saree SKU</option>
@@ -112,14 +162,29 @@ export default function OrdersPage() {
           {(Object.keys(COUNTRIES) as CountryCode[]).map(k => <option key={k} value={k}>{COUNTRIES[k].name}</option>)}
         </select>
         <input type="number" min={1} placeholder="Qty" className="border rounded p-2" value={form.qty} onChange={e => setForm({ ...form, qty: +e.target.value })} />
+        <input placeholder="Customer Name" className="border rounded p-2" value={form.customer_name} onChange={e => setForm({ ...form, customer_name: e.target.value })} />
         <input type="number" step="any" placeholder="Price (Local)" className="border rounded p-2" value={form.selling_price_local} onChange={e => setForm({ ...form, selling_price_local: +e.target.value })} />
         <button type="submit" className="bg-amber-500 font-semibold rounded-lg">Add Order</button>
       </form>
 
+      {editOrd && (
+        <form onSubmit={saveEditOrder} className="bg-amber-50 p-5 rounded-xl border border-amber-300 shadow-sm grid grid-cols-2 md:grid-cols-6 gap-3">
+          <div className="col-span-2 md:col-span-6 font-bold">Edit Order {editOrd.label} <span className="text-xs font-normal text-slate-500">(Qty ke SKU badalva hoy to order Cancel karine navo banavo)</span></div>
+          <input placeholder="Customer Name" className="border rounded p-2" value={editOrd.customer_name} onChange={e => setEditOrd({ ...editOrd, customer_name: e.target.value })} />
+          <select className="border rounded p-2" value={editOrd.country} onChange={e => setEditOrd({ ...editOrd, country: e.target.value })}>
+            {(Object.keys(COUNTRIES) as CountryCode[]).map(k => <option key={k} value={k}>{COUNTRIES[k].name}</option>)}
+          </select>
+          <input type="number" step="any" placeholder="Price (Local)" className="border rounded p-2" value={editOrd.selling_price_local} onChange={e => setEditOrd({ ...editOrd, selling_price_local: e.target.value })} />
+          <input type="date" className="border rounded p-2" value={editOrd.order_date} onChange={e => setEditOrd({ ...editOrd, order_date: e.target.value })} />
+          <select className="border rounded p-2" value={editOrd.payment_status} onChange={e => setEditOrd({ ...editOrd, payment_status: e.target.value })}><option value="No">Payment: No</option><option value="Yes">Payment: Yes</option></select>
+          <div className="flex gap-2"><button type="submit" className="bg-amber-500 font-semibold px-4 rounded-lg">Update</button><button type="button" onClick={() => setEditOrd(null)} className="border px-3 rounded-lg">Cancel</button></div>
+        </form>
+      )}
+
       <div className="bg-white rounded-xl border shadow-sm overflow-x-auto">
         <table className="w-full text-sm text-left">
           <thead className="bg-slate-100">
-            <tr><th className="p-3">Order ID</th><th className="p-3">Date</th><th className="p-3">SKU</th><th className="p-3">Country</th><th className="p-3 text-right">Qty</th><th className="p-3 text-right">Profit ₹</th><th className="p-3">Status</th></tr>
+            <tr><th className="p-3">Order ID</th><th className="p-3">Date</th><th className="p-3">SKU</th><th className="p-3">Customer</th><th className="p-3">Country</th><th className="p-3 text-right">Qty</th><th className="p-3 text-right">Profit ₹</th><th className="p-3">Status</th><th className="p-3"></th></tr>
           </thead>
           <tbody>
             {orders.map(o => (
@@ -127,6 +192,7 @@ export default function OrdersPage() {
                 <td className="p-3 font-medium">{o.amazon_order_id}</td>
                 <td className="p-3">{o.order_date}</td>
                 <td className="p-3">{o.amazon_sku}</td>
+                <td className="p-3">{o.customer_name || '-'}</td>
                 <td className="p-3">{COUNTRIES[o.country as CountryCode]?.name}</td>
                 <td className="p-3 text-right">{o.qty}</td>
                 <td className="p-3 text-right font-bold text-emerald-700">₹{Math.round(o.cost_snapshot?.np || 0)}</td>
@@ -135,6 +201,7 @@ export default function OrdersPage() {
                     {['Pending', 'Printing Required', 'Shipped', 'Delivered', 'Returned', 'Cancelled'].map(s => <option key={s} value={s}>{s}</option>)}
                   </select>
                 </td>
+                <td className="p-3"><button type="button" onClick={() => startEditOrder(o)} className="text-blue-700 underline text-xs">Edit</button></td>
               </tr>
             ))}
           </tbody>

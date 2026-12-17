@@ -15,7 +15,9 @@ export default function PrintingJobWorkPage() {
     grey_purchase_id: '', product_id: '', design_number: '', fabric_type: '',
     print_design: '', colour: '', qty_issued: 20, printing_charge_per_saree: 180,
     expected_delivery_date: '', linked_amazon_order_id: '', notes: '',
+    order_country: 'US', customer_name: '', order_price_local: '', order_qty: '',
   });
+  const [editJob, setEditJob] = useState<any>(null);
   const [returnInput, setReturnInput] = useState<Record<string, { good: number; rej: number }>>({});
 
   async function loadData() {
@@ -44,8 +46,53 @@ export default function PrintingJobWorkPage() {
       p_notes: form.notes, p_user_id: ctx?.user.id,
     });
     if (error) return alert(error.message);
+    if (form.linked_amazon_order_id) {
+      const { error: e2 } = await supabase.from('printing_jobs').update({
+        order_country: form.order_country,
+        customer_name: form.customer_name || null,
+        order_price_local: form.order_price_local === '' ? null : Number(form.order_price_local),
+        order_qty: form.order_qty === '' ? null : Number(form.order_qty),
+      }).eq('challan_number', form.challan_number);
+      if (e2) return alert('Challan issued, pan order detail save na thai: ' + e2.message);
+    }
     alert(`Challan ${form.challan_number} issued!`);
     loadData();
+  }
+
+  function startEditJob(j: any) {
+    setEditJob({
+      id: j.id, challan_number: j.challan_number, old_qty: j.qty_issued, min_qty: j.qty_received + j.qty_rejected,
+      qty_issued: j.qty_issued, vendor_name: j.vendor_name || '', printing_charge_per_saree: Number(j.printing_charge_per_saree || 0),
+      expected_delivery_date: j.expected_delivery_date || '', notes: j.notes || '',
+      linked_amazon_order_id: j.linked_amazon_order_id || '', order_country: j.order_country || 'US',
+      customer_name: j.customer_name || '', order_price_local: j.order_price_local ?? '', order_qty: j.order_qty ?? '',
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  async function saveEditJob(e: React.FormEvent) {
+    e.preventDefault();
+    const ctx = await ensureCompanyAndProfile();
+    if (Number(editJob.qty_issued) !== editJob.old_qty) {
+      const { error: qe } = await supabase.rpc('update_printing_job_qty', {
+        p_job_id: editJob.id, p_new_qty: Number(editJob.qty_issued), p_user_id: ctx?.user.id,
+      });
+      if (qe) return alert(qe.message);
+    }
+    const { error } = await supabase.from('printing_jobs').update({
+      vendor_name: editJob.vendor_name,
+      printing_charge_per_saree: Number(editJob.printing_charge_per_saree),
+      expected_delivery_date: editJob.expected_delivery_date || null,
+      notes: editJob.notes,
+      linked_amazon_order_id: editJob.linked_amazon_order_id || null,
+      order_country: editJob.order_country,
+      customer_name: editJob.customer_name || null,
+      order_price_local: editJob.order_price_local === '' ? null : Number(editJob.order_price_local),
+      order_qty: editJob.order_qty === '' ? null : Number(editJob.order_qty),
+    }).eq('id', editJob.id);
+    if (error) return alert(error.message);
+    alert('Challan update thai gayo!');
+    setEditJob(null); loadData();
   }
 
   async function handleReceiveReturn(jobId: string) {
@@ -91,14 +138,35 @@ export default function PrintingJobWorkPage() {
         <div><label className="text-xs font-semibold">Qty Issued</label><input type="number" min={1} className="w-full border rounded p-2" value={form.qty_issued} onChange={e => setForm({ ...form, qty_issued: Number(e.target.value) })} required /></div>
         <div><label className="text-xs font-semibold">Printing Charge ₹/pc</label><input type="number" className="w-full border rounded p-2" value={form.printing_charge_per_saree} onChange={e => setForm({ ...form, printing_charge_per_saree: Number(e.target.value) })} /></div>
         <div><label className="text-xs font-semibold">Linked Amazon Order ID</label><input className="w-full border rounded p-2" value={form.linked_amazon_order_id} onChange={e => setForm({ ...form, linked_amazon_order_id: e.target.value })} /></div>
+        <div><label className="text-xs font-semibold">Order Country</label><select className="w-full border rounded p-2" value={form.order_country} onChange={e => setForm({ ...form, order_country: e.target.value })}>{['US','UK','AE','CA','AU'].map(c => <option key={c} value={c}>{c}</option>)}</select></div>
+        <div><label className="text-xs font-semibold">Customer Name</label><input className="w-full border rounded p-2" value={form.customer_name} onChange={e => setForm({ ...form, customer_name: e.target.value })} /></div>
+        <div><label className="text-xs font-semibold">Selling Price (local)</label><input type="number" step="any" className="w-full border rounded p-2" value={form.order_price_local} onChange={e => setForm({ ...form, order_price_local: e.target.value })} /></div>
+        <div><label className="text-xs font-semibold">Order Qty</label><input type="number" min={1} className="w-full border rounded p-2" value={form.order_qty} onChange={e => setForm({ ...form, order_qty: e.target.value })} /></div>
         <div><label className="text-xs font-semibold">Expected Return</label><input type="date" className="w-full border rounded p-2" value={form.expected_delivery_date} onChange={e => setForm({ ...form, expected_delivery_date: e.target.value })} /></div>
         <div className="md:col-span-2 flex items-end"><button type="submit" className="bg-amber-500 font-semibold px-6 py-2 rounded-lg">Issue Printing Challan</button></div>
       </form>
 
+      {editJob && (
+        <form onSubmit={saveEditJob} className="bg-amber-50 p-5 rounded-xl border border-amber-300 shadow-sm grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="col-span-2 md:col-span-4 font-bold">Edit Challan {editJob.challan_number}</div>
+          <div><label className="text-xs font-semibold">Qty Issued (min {editJob.min_qty})</label><input type="number" min={Math.max(1, editJob.min_qty)} className="w-full border rounded p-2" value={editJob.qty_issued} onChange={e => setEditJob({ ...editJob, qty_issued: e.target.value })} required /></div>
+          <div><label className="text-xs font-semibold">Vendor</label><input className="w-full border rounded p-2" value={editJob.vendor_name} onChange={e => setEditJob({ ...editJob, vendor_name: e.target.value })} required /></div>
+          <div><label className="text-xs font-semibold">Printing Charge ₹/pc</label><input type="number" step="any" className="w-full border rounded p-2" value={editJob.printing_charge_per_saree} onChange={e => setEditJob({ ...editJob, printing_charge_per_saree: e.target.value })} /></div>
+          <div><label className="text-xs font-semibold">Expected Return</label><input type="date" className="w-full border rounded p-2" value={editJob.expected_delivery_date} onChange={e => setEditJob({ ...editJob, expected_delivery_date: e.target.value })} /></div>
+          <div><label className="text-xs font-semibold">Amazon Order ID</label><input className="w-full border rounded p-2" value={editJob.linked_amazon_order_id} onChange={e => setEditJob({ ...editJob, linked_amazon_order_id: e.target.value })} /></div>
+          <div><label className="text-xs font-semibold">Order Country</label><select className="w-full border rounded p-2" value={editJob.order_country} onChange={e => setEditJob({ ...editJob, order_country: e.target.value })}>{['US','UK','AE','CA','AU'].map(c => <option key={c} value={c}>{c}</option>)}</select></div>
+          <div><label className="text-xs font-semibold">Customer Name</label><input className="w-full border rounded p-2" value={editJob.customer_name} onChange={e => setEditJob({ ...editJob, customer_name: e.target.value })} /></div>
+          <div><label className="text-xs font-semibold">Selling Price (local)</label><input type="number" step="any" className="w-full border rounded p-2" value={editJob.order_price_local} onChange={e => setEditJob({ ...editJob, order_price_local: e.target.value })} /></div>
+          <div><label className="text-xs font-semibold">Order Qty</label><input type="number" min={1} className="w-full border rounded p-2" value={editJob.order_qty} onChange={e => setEditJob({ ...editJob, order_qty: e.target.value })} /></div>
+          <div className="md:col-span-2"><label className="text-xs font-semibold">Notes</label><input className="w-full border rounded p-2" value={editJob.notes} onChange={e => setEditJob({ ...editJob, notes: e.target.value })} /></div>
+          <div className="flex items-end gap-2"><button type="submit" className="bg-amber-500 font-semibold px-5 py-2 rounded-lg">Update Challan</button><button type="button" onClick={() => setEditJob(null)} className="border px-4 py-2 rounded-lg">Cancel</button></div>
+        </form>
+      )}
+
       <div className="bg-white rounded-xl border shadow-sm overflow-x-auto">
         <table className="w-full text-sm text-left">
           <thead className="bg-slate-100">
-            <tr><th className="p-3">Challan</th><th className="p-3">Vendor</th><th className="p-3">Design</th><th className="p-3 text-right">Issued</th><th className="p-3 text-right">Rec</th><th className="p-3 text-right">Rej</th><th className="p-3 text-right">Pending</th><th className="p-3">Receive Return</th></tr>
+            <tr><th className="p-3">Challan</th><th className="p-3">Vendor</th><th className="p-3">Design</th><th className="p-3 text-right">Issued</th><th className="p-3 text-right">Rec</th><th className="p-3 text-right">Rej</th><th className="p-3 text-right">Pending</th><th className="p-3">Receive Return</th><th className="p-3"></th></tr>
           </thead>
           <tbody>
             {jobs.map(j => (
@@ -119,6 +187,7 @@ export default function PrintingJobWorkPage() {
                     </div>
                   ) : 'Completed'}
                 </td>
+                <td className="p-3 whitespace-nowrap"><button type="button" onClick={() => startEditJob(j)} className="text-blue-700 underline text-xs">Edit</button> <a href={`/printing/challan?id=${j.id}`} target="_blank" className="text-emerald-700 underline text-xs ml-2">Print Challan</a></td>
               </tr>
             ))}
           </tbody>

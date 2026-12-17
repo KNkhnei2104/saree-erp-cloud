@@ -1,22 +1,20 @@
 import { createClient } from '@/lib/supabase/client';
 
-export async function ensureCompanyAndProfile() {
-  const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return null;
+let pending: Promise<any> | null = null;
 
-  let { data: profile } = await supabase.from('user_profiles').select('*').eq('id', user.id).maybeSingle();
-  if (!profile) {
-    const { data: co } = await supabase.from('companies').insert({ name: 'Vishwas Prints' }).select('*').single();
-    const { data: newProf } = await supabase.from('user_profiles').insert({
-      id: user.id,
-      company_id: co.id,
-      full_name: user.email?.split('@')[0] || 'Owner',
-      email: user.email!,
-      role: 'Owner'
-    }).select('*').single();
-    profile = newProf;
-  }
-  const { data: company } = await supabase.from('companies').select('*').eq('id', profile.company_id).single();
-  return { user, profile, company };
+export async function ensureCompanyAndProfile() {
+  if (pending) return pending;
+  pending = (async () => {
+    const supabase = createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return null;
+
+    const { data, error } = await supabase.rpc('ensure_company_and_profile');
+    if (error) {
+      alert('Setup error: ' + error.message + '\n\nSupabase ma 002_permissions_rls.sql run karyu chhe?');
+      return null;
+    }
+    return { user, profile: data.profile, company: data.company };
+  })();
+  try { return await pending; } finally { pending = null; }
 }

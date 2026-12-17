@@ -3,3 +3,8 @@
 @tailwind utilities;
 body { background-color: #f8fafc; color: #0f172a; }
 @media print { nav, button, input, select { display: none !important; } }
+@media print {
+  img { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  tr, img { break-inside: avoid; }
+  body { background: #fff; }
+}

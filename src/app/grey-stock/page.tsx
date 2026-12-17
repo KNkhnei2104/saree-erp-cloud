@@ -6,6 +6,7 @@ import { ensureCompanyAndProfile } from '@/lib/bootstrap';
 export default function GreyStockPage() {
   const supabase = createClient();
   const [lots, setLots] = useState<any[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState({
     purchase_date: new Date().toISOString().slice(0, 10),
     supplier_name: '',
@@ -26,33 +27,72 @@ export default function GreyStockPage() {
 
   useEffect(() => { loadLots(); }, []);
 
+  const emptyForm = {
+    purchase_date: new Date().toISOString().slice(0, 10), supplier_name: '', invoice_number: '',
+    fabric_name: 'Pure Organza Crepe Silk', fabric_type: 'Grey Unbleached', category: 'Digital Print Saree',
+    total_qty: 100, rate_per_saree: 450, fabric_meters: 630, notes: '',
+  };
+  function resetForm() { setForm(emptyForm); }
+  function startEdit(l: any) {
+    setEditingId(l.id);
+    setForm({
+      purchase_date: l.purchase_date, supplier_name: l.supplier_name || '', invoice_number: l.invoice_number || '',
+      fabric_name: l.fabric_name || '', fabric_type: l.fabric_type || '', category: l.category || 'Digital Print Saree',
+      total_qty: l.total_qty, rate_per_saree: Number(l.rate_per_saree), fabric_meters: Number(l.fabric_meters), notes: l.notes || '',
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     const ctx = await ensureCompanyAndProfile();
-    const seq = String(lots.length + 1).padStart(4, '0');
-    const stockCode = `GRY-${seq}`;
-    const lotNumber = `LOT-${form.purchase_date.replace(/-/g, '')}-${seq}`;
+    if (!ctx) return;
+    if (editingId) {
+      const lot = lots.find(x => x.id === editingId);
+      const issued = lot?.issued_printing_qty || 0;
+      if (Number(form.total_qty) < issued) return alert(`${issued} saree printing ma issue thai gaya chhe, etle Total Quantity ${issued} thi ochhi na thay.`);
+      const { error: ue } = await supabase.from('grey_purchases').update({
+        purchase_date: form.purchase_date, supplier_name: form.supplier_name, invoice_number: form.invoice_number,
+        fabric_name: form.fabric_name, fabric_type: form.fabric_type, category: form.category,
+        total_qty: Number(form.total_qty), available_grey_qty: Number(form.total_qty) - issued,
+        rate_per_saree: Number(form.rate_per_saree), total_amount: Number(form.total_qty) * Number(form.rate_per_saree),
+        fabric_meters: Number(form.fabric_meters), notes: form.notes,
+      }).eq('id', editingId);
+      if (ue) return alert(ue.message);
+      alert('Grey stock lot update thai gayo!');
+      setEditingId(null); resetForm(); loadLots();
+      return;
+    }
     const totalAmount = Number(form.total_qty) * Number(form.rate_per_saree);
+    const maxNo = lots.reduce((m, l) => Math.max(m, parseInt(String(l.stock_code || '').replace(/\D/g, ''), 10) || 0), 0);
 
-    const { error } = await supabase.from('grey_purchases').insert({
-      company_id: ctx?.profile.company_id,
-      lot_number: lotNumber,
-      stock_code: stockCode,
-      qr_code: `SAREE:${stockCode}`,
-      purchase_date: form.purchase_date,
-      supplier_name: form.supplier_name,
-      invoice_number: form.invoice_number,
-      fabric_name: form.fabric_name,
-      fabric_type: form.fabric_type,
-      category: form.category,
-      total_qty: Number(form.total_qty),
-      available_grey_qty: Number(form.total_qty),
-      rate_per_saree: Number(form.rate_per_saree),
-      total_amount: totalAmount,
-      fabric_meters: Number(form.fabric_meters),
-      notes: form.notes,
-      created_by: ctx?.user.id,
-    });
+    let error: any = null, stockCode = '', lotNumber = '';
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const seq = String(maxNo + 1 + attempt).padStart(4, '0');
+      stockCode = `GRY-${seq}`;
+      lotNumber = `LOT-${form.purchase_date.replace(/-/g, '')}-${seq}`;
+      const res = await supabase.from('grey_purchases').insert({
+        company_id: ctx.profile.company_id,
+        lot_number: lotNumber,
+        stock_code: stockCode,
+        qr_code: `SAREE:${stockCode}`,
+        purchase_date: form.purchase_date,
+        supplier_name: form.supplier_name,
+        invoice_number: form.invoice_number,
+        fabric_name: form.fabric_name,
+        fabric_type: form.fabric_type,
+        category: form.category,
+        total_qty: Number(form.total_qty),
+        available_grey_qty: Number(form.total_qty),
+        rate_per_saree: Number(form.rate_per_saree),
+        total_amount: totalAmount,
+        fabric_meters: Number(form.fabric_meters),
+        notes: form.notes,
+        created_by: ctx.user.id,
+      });
+      error = res.error;
+      if (!error || error.code !== '23505') break;
+    }
 
     if (error) return alert(error.message);
     alert(`Saved! Generated Lot: ${lotNumber}, Stock Code: ${stockCode}`);
@@ -72,7 +112,8 @@ export default function GreyStockPage() {
         <div><label className="text-xs font-semibold">Rate per Saree (₹)</label><input type="number" step="any" className="w-full border rounded p-2" value={form.rate_per_saree} onChange={e => setForm({ ...form, rate_per_saree: Number(e.target.value) })} required /></div>
         <div><label className="text-xs font-semibold">Total Fabric Meters</label><input type="number" step="any" className="w-full border rounded p-2" value={form.fabric_meters} onChange={e => setForm({ ...form, fabric_meters: Number(e.target.value) })} required /></div>
         <div className="md:col-span-3"><label className="text-xs font-semibold">Notes</label><input className="w-full border rounded p-2" value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} /></div>
-        <div className="flex items-end"><button type="submit" className="w-full bg-amber-500 font-semibold py-2 rounded-lg">Add Grey Stock Lot</button></div>
+        <div className="flex items-end"><button type="submit" className="w-full bg-amber-500 font-semibold py-2 rounded-lg">{editingId ? 'Update Grey Stock Lot' : 'Add Grey Stock Lot'}</button>
+          {editingId && <button type="button" onClick={() => { setEditingId(null); resetForm(); }} className="ml-2 border px-3 rounded-lg">Cancel</button>}</div>
       </form>
 
       <div className="bg-white rounded-xl border shadow-sm overflow-x-auto">
@@ -80,7 +121,7 @@ export default function GreyStockPage() {
           <thead className="bg-slate-100">
             <tr>
               <th className="p-3">Lot / Stock Code</th><th className="p-3">Supplier & Invoice</th><th className="p-3">Fabric</th>
-              <th className="p-3 text-right">Purchased</th><th className="p-3 text-right">Grey Available</th><th className="p-3 text-right">Issued Print</th><th className="p-3 text-right">Total ₹</th>
+              <th className="p-3 text-right">Purchased</th><th className="p-3 text-right">Grey Available</th><th className="p-3 text-right">Issued Print</th><th className="p-3 text-right">Total ₹</th><th className="p-3"></th>
             </tr>
           </thead>
           <tbody>
@@ -93,6 +134,7 @@ export default function GreyStockPage() {
                 <td className="p-3 text-right font-bold text-emerald-700">{l.available_grey_qty}</td>
                 <td className="p-3 text-right text-amber-600 font-semibold">{l.issued_printing_qty}</td>
                 <td className="p-3 text-right">₹{Number(l.total_amount).toLocaleString('en-IN')}</td>
+                <td className="p-3 text-right"><button type="button" onClick={() => startEdit(l)} className="text-blue-700 underline text-xs">Edit</button></td>
               </tr>
             ))}
           </tbody>
