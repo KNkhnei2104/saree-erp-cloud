@@ -19,7 +19,7 @@ export default function ReportsPage() {
       setCompany(ctx?.company);
       const [{ data: j }, { data: o }] = await Promise.all([
         supabase.from('printing_jobs').select('*, products(name, sku, images)').is('deleted_at', null).order('issue_date', { ascending: false }),
-        supabase.from('orders').select('*, products(name, sku, images)').order('order_date', { ascending: false }),
+        supabase.from('orders').select('*, products(name, sku, images)').is('deleted_at', null).order('order_date', { ascending: false }),
       ]);
       setJobs(j || []); setOrders(o || []);
     })();

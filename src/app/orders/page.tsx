@@ -11,6 +11,7 @@ export default function OrdersPage() {
   const [products, setProducts] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
   const [jobs, setJobs] = useState<any[]>([]);
+  const [delOrders, setDelOrders] = useState<any[]>([]);
   const [editOrd, setEditOrd] = useState<any>(null);
   const [form, setForm] = useState({
     amazon_order_id: '', order_date: new Date().toISOString().slice(0, 10),
@@ -20,15 +21,36 @@ export default function OrdersPage() {
   async function load() {
     const ctx = await ensureCompanyAndProfile();
     setCompany(ctx?.company);
-    const [{ data: p }, { data: o }, { data: j }] = await Promise.all([
-      supabase.from('products').select('*'),
-      supabase.from('orders').select('*, products(name, sku)').order('order_date', { ascending: false }),
+    const [{ data: p }, { data: o }, { data: j }, { data: d }] = await Promise.all([
+      supabase.from('products').select('*').is('deleted_at', null),
+      supabase.from('orders').select('*, products(name, sku)').is('deleted_at', null).order('order_date', { ascending: false }),
       supabase.from('printing_jobs').select('id, linked_amazon_order_id, product_id, order_country, customer_name, order_price_local, order_qty, products(name, sku)').is('deleted_at', null).not('linked_amazon_order_id', 'is', null).order('created_at', { ascending: false }),
+      supabase.from('orders').select('*, products(name, sku)').not('deleted_at', 'is', null).order('deleted_at', { ascending: false }),
     ]);
-    setProducts(p || []); setOrders(o || []); setJobs(j || []);
+    setProducts(p || []); setOrders(o || []); setJobs(j || []); setDelOrders(d || []);
   }
 
   useEffect(() => { load(); }, []);
+
+  async function deleteOrder(o: any) {
+    const note = o.stock_reserved ? 'Reserved saree pacha ready stock ma jase.'
+      : ['Shipped', 'Delivered'].includes(o.order_status) ? 'Aa order Shipped/Delivered chhe, delete karta saree pacha ready stock ma jase (jane order thayo j nahi).'
+      : 'Stock ma koi pherfar nahi thay.';
+    if (!confirm(`Order ${o.amazon_order_id} delete karvo?\n\n${note}\nTame pachho laavi shako chho (Restore).`)) return;
+    const ctx = await ensureCompanyAndProfile();
+    const { error } = await supabase.rpc('delete_amazon_order', { p_order_id: o.id, p_user_id: ctx?.user.id });
+    if (error) return alert(error.message);
+    alert('Order delete thai gayo. Niche "Deleted Orders" ma thi pacho laavi shakay.');
+    load();
+  }
+
+  async function restoreItem(o: any) {
+    const ctx = await ensureCompanyAndProfile();
+    const { error } = await supabase.rpc('restore_amazon_order', { p_order_id: o.id, p_user_id: ctx?.user.id });
+    if (error) return alert(error.message);
+    alert(`Order ${o.amazon_order_id} pacho aavi gayo!`);
+    load();
+  }
 
   function startEditOrder(o: any) {
     setEditOrd({ id: o.id, label: `${o.amazon_order_id} · ${o.products?.sku || o.amazon_sku} · qty ${o.qty}`,
@@ -201,12 +223,30 @@ export default function OrdersPage() {
                     {['Pending', 'Printing Required', 'Shipped', 'Delivered', 'Returned', 'Cancelled'].map(s => <option key={s} value={s}>{s}</option>)}
                   </select>
                 </td>
-                <td className="p-3"><button type="button" onClick={() => startEditOrder(o)} className="text-blue-700 underline text-xs">Edit</button></td>
+                <td className="p-3"><button type="button" onClick={() => startEditOrder(o)} className="text-blue-700 underline text-xs">Edit</button> <button type="button" onClick={() => deleteOrder(o)} className="text-rose-600 underline text-xs ml-2">Delete</button></td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      {delOrders.length > 0 && (
+        <div className="bg-white rounded-xl border shadow-sm overflow-x-auto">
+          <div className="p-3 font-bold border-b text-slate-700">Deleted Orders (pacha laavi shakay)</div>
+          <table className="w-full text-sm text-left">
+            <thead className="bg-slate-100"><tr><th className="p-3">Order ID</th><th className="p-3">SKU</th><th className="p-3 text-right">Qty</th><th className="p-3">Deleted On</th><th className="p-3"></th></tr></thead>
+            <tbody>
+              {delOrders.map(x => (
+                <tr key={x.id} className="border-t text-slate-500">
+                  <td className="p-3 font-medium line-through">{x.amazon_order_id}</td><td className="p-3">{x.products?.sku || x.amazon_sku}</td><td className="p-3 text-right">{x.qty}</td>
+                  <td className="p-3">{new Date(x.deleted_at).toLocaleDateString('en-IN')}</td>
+                  <td className="p-3"><button type="button" onClick={() => restoreItem(x)} className="bg-emerald-600 text-white px-3 py-1 rounded text-xs font-semibold">Restore</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

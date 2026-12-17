@@ -22,8 +22,8 @@ export default function PrintingJobWorkPage() {
 
   async function loadData() {
     const [{ data: g }, { data: p }, { data: j }] = await Promise.all([
-      supabase.from('grey_purchases').select('*').order('created_at', { ascending: false }),
-      supabase.from('products').select('*').order('name'),
+      supabase.from('grey_purchases').select('*').is('deleted_at', null).order('created_at', { ascending: false }),
+      supabase.from('products').select('*').is('deleted_at', null).order('name'),
       supabase.from('printing_jobs').select('*, grey_purchases(stock_code), products(name, sku)').order('created_at', { ascending: false }),
     ]);
     setGreyLots(g || []); setProducts(p || []); setJobs(j || []);

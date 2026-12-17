@@ -7,6 +7,7 @@ export default function GreyStockPage() {
   const supabase = createClient();
   const [lots, setLots] = useState<any[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [delLots, setDelLots] = useState<any[]>([]);
   const [form, setForm] = useState({
     purchase_date: new Date().toISOString().slice(0, 10),
     supplier_name: '',
@@ -21,8 +22,10 @@ export default function GreyStockPage() {
   });
 
   async function loadLots() {
-    const { data } = await supabase.from('grey_purchases').select('*').order('created_at', { ascending: false });
+    const { data } = await supabase.from('grey_purchases').select('*').is('deleted_at', null).order('created_at', { ascending: false });
     setLots(data || []);
+    const { data: d } = await supabase.from('grey_purchases').select('*').not('deleted_at', 'is', null).order('deleted_at', { ascending: false });
+    setDelLots(d || []);
   }
 
   useEffect(() => { loadLots(); }, []);
@@ -33,6 +36,23 @@ export default function GreyStockPage() {
     total_qty: 100, rate_per_saree: 450, fabric_meters: 630, notes: '',
   };
   function resetForm() { setForm(emptyForm); }
+  async function deleteLot(l: any) {
+    if (!confirm(`Grey lot ${l.stock_code} (${l.supplier_name}) delete karvo?\n\nTame pachho laavi shako chho (Restore).`)) return;
+    const ctx = await ensureCompanyAndProfile();
+    const { error } = await supabase.rpc('delete_grey_purchase', { p_id: l.id, p_user_id: ctx?.user.id });
+    if (error) return alert(error.message);
+    alert('Grey lot delete thai gayo. Niche "Deleted Grey Lots" ma thi pacho laavi shakay.');
+    loadLots();
+  }
+
+  async function restoreItem(l: any) {
+    const ctx = await ensureCompanyAndProfile();
+    const { error } = await supabase.rpc('restore_grey_purchase', { p_id: l.id, p_user_id: ctx?.user.id });
+    if (error) return alert(error.message);
+    alert(`Grey lot ${l.stock_code} pacho aavi gayo!`);
+    loadLots();
+  }
+
   function startEdit(l: any) {
     setEditingId(l.id);
     setForm({
@@ -134,12 +154,30 @@ export default function GreyStockPage() {
                 <td className="p-3 text-right font-bold text-emerald-700">{l.available_grey_qty}</td>
                 <td className="p-3 text-right text-amber-600 font-semibold">{l.issued_printing_qty}</td>
                 <td className="p-3 text-right">₹{Number(l.total_amount).toLocaleString('en-IN')}</td>
-                <td className="p-3 text-right"><button type="button" onClick={() => startEdit(l)} className="text-blue-700 underline text-xs">Edit</button></td>
+                <td className="p-3 text-right"><button type="button" onClick={() => startEdit(l)} className="text-blue-700 underline text-xs">Edit</button> <button type="button" onClick={() => deleteLot(l)} className="text-rose-600 underline text-xs ml-2">Delete</button></td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      {delLots.length > 0 && (
+        <div className="bg-white rounded-xl border shadow-sm overflow-x-auto">
+          <div className="p-3 font-bold border-b text-slate-700">Deleted Grey Lots (pacha laavi shakay)</div>
+          <table className="w-full text-sm text-left">
+            <thead className="bg-slate-100"><tr><th className="p-3">Stock Code</th><th className="p-3">Supplier</th><th className="p-3 text-right">Qty</th><th className="p-3">Deleted On</th><th className="p-3"></th></tr></thead>
+            <tbody>
+              {delLots.map(x => (
+                <tr key={x.id} className="border-t text-slate-500">
+                  <td className="p-3 font-medium line-through">{x.stock_code}</td><td className="p-3">{x.supplier_name}</td><td className="p-3 text-right">{x.total_qty}</td>
+                  <td className="p-3">{new Date(x.deleted_at).toLocaleDateString('en-IN')}</td>
+                  <td className="p-3"><button type="button" onClick={() => restoreItem(x)} className="bg-emerald-600 text-white px-3 py-1 rounded text-xs font-semibold">Restore</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

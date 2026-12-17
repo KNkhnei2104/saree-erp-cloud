@@ -11,10 +11,10 @@ export default function DashboardPage() {
     (async () => {
       await ensureCompanyAndProfile();
       const [{ data: grey }, { data: products }, { data: jobs }, { data: orders }, { data: expenses }] = await Promise.all([
-        supabase.from('grey_purchases').select('*'),
-        supabase.from('products').select('*'),
+        supabase.from('grey_purchases').select('*').is('deleted_at', null),
+        supabase.from('products').select('*').is('deleted_at', null),
         supabase.from('printing_jobs').select('*').is('deleted_at', null),
-        supabase.from('orders').select('*'),
+        supabase.from('orders').select('*').is('deleted_at', null),
         supabase.from('expenses').select('*'),
       ]);
       setData({ grey: grey || [], products: products || [], jobs: jobs || [], orders: orders || [], expenses: expenses || [] });

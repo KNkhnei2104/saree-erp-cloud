@@ -14,14 +14,14 @@ export default function ScannerPage() {
     const clean = raw.replace(/^SAREE:/i, '').trim();
     setCode(clean);
     const [{ data: prod }, { data: grey }] = await Promise.all([
-      supabase.from('products').select('*').or(`sku.eq.${clean},design_number.eq.${clean},barcode.eq.${clean}`).maybeSingle(),
-      supabase.from('grey_purchases').select('*').or(`stock_code.eq.${clean},lot_number.eq.${clean}`).maybeSingle(),
+      supabase.from('products').select('*').is('deleted_at', null).or(`sku.eq.${clean},design_number.eq.${clean},barcode.eq.${clean}`).maybeSingle(),
+      supabase.from('grey_purchases').select('*').is('deleted_at', null).or(`stock_code.eq.${clean},lot_number.eq.${clean}`).maybeSingle(),
     ]);
 
     if (prod) {
       const [{ data: jobs }, { data: orders }] = await Promise.all([
         supabase.from('printing_jobs').select('*').is('deleted_at', null).eq('product_id', prod.id),
-        supabase.from('orders').select('*').eq('product_id', prod.id),
+        supabase.from('orders').select('*').is('deleted_at', null).eq('product_id', prod.id),
       ]);
       setResult({ type: 'PRODUCT', item: prod, jobs: jobs || [], orders: orders || [] });
       setQrUrl(await QRCode.toDataURL(`SAREE:${prod.sku}`, { width: 180 }));

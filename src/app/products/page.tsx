@@ -11,6 +11,7 @@ export default function ProductsPage() {
   const [products, setProducts] = useState<any[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [delProducts, setDelProducts] = useState<any[]>([]);
   const [form, setForm] = useState<any>({
     name: '', sku: '', design_number: '', fabric_name: 'Organza Crepe Silk',
     colour: 'Peach Floral', digital_print_design: 'Floral Blossom',
@@ -23,13 +24,32 @@ export default function ProductsPage() {
   async function load() {
     const ctx = await ensureCompanyAndProfile();
     setCompany(ctx?.company);
-    const { data } = await supabase.from('products').select('*').order('created_at', { ascending: false });
+    const { data } = await supabase.from('products').select('*').is('deleted_at', null).order('created_at', { ascending: false });
     setProducts(data || []);
+    const { data: d } = await supabase.from('products').select('*').not('deleted_at', 'is', null).order('deleted_at', { ascending: false });
+    setDelProducts(d || []);
   }
 
   useEffect(() => { load(); }, []);
 
   const EDIT_KEYS = ['name','sku','design_number','fabric_name','colour','digital_print_design','fabric_rate_per_m','fabric_meters','print_rate_per_m','blouse_cost','stitching_cost','packaging_cost','labour_cost','other_cost','ad_budget_override','target_margin','launch_qty','prices','images'];
+  async function deleteProduct(p: any) {
+    if (!confirm(`Design ${p.design_number} (${p.sku}) delete karvo?\n\nTame pachho laavi shako chho (Restore).`)) return;
+    const ctx = await ensureCompanyAndProfile();
+    const { error } = await supabase.rpc('delete_product', { p_id: p.id, p_user_id: ctx?.user.id });
+    if (error) return alert(error.message);
+    alert('Design delete thai gayu. Niche "Deleted Designs" ma thi pacho laavi shakay.');
+    load();
+  }
+
+  async function restoreItem(p: any) {
+    const ctx = await ensureCompanyAndProfile();
+    const { error } = await supabase.rpc('restore_product', { p_id: p.id, p_user_id: ctx?.user.id });
+    if (error) return alert(error.message);
+    alert(`Design ${p.sku} pacho aavi gayo!`);
+    load();
+  }
+
   function startEdit(p: any) {
     const f: any = {};
     EDIT_KEYS.forEach(k => { if (p[k] !== undefined && p[k] !== null) f[k] = p[k]; });
@@ -164,12 +184,30 @@ export default function ProductsPage() {
                 <td className="p-3 text-right font-bold text-emerald-700">{p.ready_qty}</td>
                 <td className="p-3 text-right text-amber-600">{p.reserved_qty}</td>
                 <td className="p-3 text-right">{p.dispatched_qty}</td>
-                <td className="p-3 text-right"><button type="button" onClick={() => startEdit(p)} className="text-blue-700 underline text-xs">Edit</button></td>
+                <td className="p-3 text-right"><button type="button" onClick={() => startEdit(p)} className="text-blue-700 underline text-xs">Edit</button> <button type="button" onClick={() => deleteProduct(p)} className="text-rose-600 underline text-xs ml-2">Delete</button></td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      {delProducts.length > 0 && (
+        <div className="bg-white rounded-xl border shadow-sm overflow-x-auto">
+          <div className="p-3 font-bold border-b text-slate-700">Deleted Designs (pacha laavi shakay)</div>
+          <table className="w-full text-sm text-left">
+            <thead className="bg-slate-100"><tr><th className="p-3">Design / SKU</th><th className="p-3">Name</th><th className="p-3">Deleted On</th><th className="p-3"></th></tr></thead>
+            <tbody>
+              {delProducts.map(x => (
+                <tr key={x.id} className="border-t text-slate-500">
+                  <td className="p-3 font-medium line-through">{x.design_number} <span className="text-xs">({x.sku})</span></td><td className="p-3">{x.name}</td>
+                  <td className="p-3">{new Date(x.deleted_at).toLocaleDateString('en-IN')}</td>
+                  <td className="p-3"><button type="button" onClick={() => restoreItem(x)} className="bg-emerald-600 text-white px-3 py-1 rounded text-xs font-semibold">Restore</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
