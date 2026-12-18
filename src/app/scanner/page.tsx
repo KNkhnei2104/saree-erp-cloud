@@ -2,15 +2,21 @@
 import React, { useEffect, useState } from 'react';
 import { Html5QrcodeScanner } from 'html5-qrcode';
 import QRCode from 'qrcode';
+import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 
 export default function ScannerPage() {
   const supabase = createClient();
+  const router = useRouter();
   const [code, setCode] = useState('');
   const [result, setResult] = useState<any>(null);
   const [qrUrl, setQrUrl] = useState('');
 
   async function lookupCode(raw: string) {
+    try {
+      const u = new URL(raw.trim());
+      if (u.pathname === '/printing/receive') { router.push(u.pathname + u.search); return; }
+    } catch { /* not a link, continue as SKU / stock code */ }
     const clean = raw.replace(/^SAREE:/i, '').trim();
     setCode(clean);
     const [{ data: prod }, { data: grey }] = await Promise.all([

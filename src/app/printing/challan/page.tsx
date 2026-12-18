@@ -3,6 +3,7 @@ import React, { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { ensureCompanyAndProfile } from '@/lib/bootstrap';
+import QRCode from 'qrcode';
 
 function Challan() {
   const supabase = createClient();
@@ -10,6 +11,7 @@ function Challan() {
   const [job, setJob] = useState<any>(null);
   const [company, setCompany] = useState<any>(null);
   const [err, setErr] = useState('');
+  const [qr, setQr] = useState('');
 
   useEffect(() => {
     (async () => {
@@ -18,7 +20,11 @@ function Challan() {
       const { data, error } = await supabase.from('printing_jobs')
         .select('*, products(name, sku, colour, images), grey_purchases(stock_code, lot_number, fabric_name, fabric_meters)')
         .eq('id', id).single();
-      if (error) setErr(error.message); else setJob(data);
+      if (error) setErr(error.message);
+      else {
+        setJob(data);
+        setQr(await QRCode.toDataURL(`${window.location.origin}/printing/receive?id=${data.id}`, { width: 400, margin: 2 }));
+      }
     })();
   }, [id]);
 
@@ -64,7 +70,15 @@ function Challan() {
         {imgs.length > 1 && (
           <div className="flex gap-3 mt-4">{imgs.slice(1).map(u => <img key={u} src={u} alt="" className="h-32 border rounded object-contain" />)}</div>
         )}
-        <div className="grid grid-cols-3 gap-8 mt-16 text-center text-sm">
+        <div className="flex items-center gap-4 mt-6 pt-4 border-t border-slate-300">
+          {qr && <img src={qr} alt="QR" className="w-32 h-32" />}
+          <div className="text-sm">
+            <div className="font-bold text-base">Scan to Accept / Receive</div>
+            <div className="text-slate-600">Saree print thai ne pacha aave tyare aa QR mobile ma scan karo ane <b>Accept</b> dabavo. Stock aapo-aap add thai jase.</div>
+            <div className="text-xs text-slate-500 mt-1">{job.challan_number}</div>
+          </div>
+        </div>
+        <div className="grid grid-cols-3 gap-8 mt-10 text-center text-sm">
           <div className="border-t border-slate-800 pt-1">Issued By</div>
           <div className="border-t border-slate-800 pt-1">Printer Signature</div>
           <div className="border-t border-slate-800 pt-1">Received By</div>
