@@ -2,6 +2,8 @@
 import React, { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { ensureCompanyAndProfile } from '@/lib/bootstrap';
+import { confirmBox } from '@/lib/dialogs';
+import { EditBtn, DeleteBtn, PrintLink, RestoreBtn, Actions } from '@/lib/rowButtons';
 import { COUNTRIES, CountryCode } from '@/lib/calculations';
 
 export default function PrintingJobWorkPage() {
@@ -61,7 +63,7 @@ export default function PrintingJobWorkPage() {
   }
 
   async function deleteJob(j: any) {
-    if (!confirm(`Challan ${j.challan_number} delete karvo?\n\nStock ni ginti aapo-aap sudhri jase. Tame pachho laavi shako chho (Restore).`)) return;
+    if (!(await confirmBox(`Challan ${j.challan_number} delete karvo?\n\nStock ni ginti aapo-aap sudhri jase. Tame pachho laavi shako chho (Restore).`))) return;
     const ctx = await ensureCompanyAndProfile();
     const { error } = await supabase.rpc('delete_printing_job', { p_job_id: j.id, p_user_id: ctx?.user.id });
     if (error) return alert(error.message);
@@ -205,7 +207,7 @@ export default function PrintingJobWorkPage() {
                     </div>
                   ) : 'Completed'}
                 </td>
-                <td className="p-3 whitespace-nowrap"><button type="button" onClick={() => startEditJob(j)} className="text-blue-700 underline text-xs">Edit</button> <a href={`/printing/challan?id=${j.id}`} target="_blank" className="text-emerald-700 underline text-xs ml-2">Print Challan</a> <button type="button" onClick={() => deleteJob(j)} className="text-rose-600 underline text-xs ml-2">Delete</button></td>
+                <td className="p-3"><Actions><EditBtn onClick={() => startEditJob(j)} /><PrintLink href={`/printing/challan?id=${j.id}`} label="Print Challan" /><DeleteBtn onClick={() => deleteJob(j)} /></Actions></td>
               </tr>
             ))}
           </tbody>
@@ -222,7 +224,7 @@ export default function PrintingJobWorkPage() {
                 <tr key={j.id} className="border-t text-slate-500">
                   <td className="p-3 font-medium line-through">{j.challan_number}</td><td className="p-3">{j.vendor_name}</td><td className="p-3">{j.design_number}</td>
                   <td className="p-3 text-right">{j.qty_issued}</td><td className="p-3">{new Date(j.deleted_at).toLocaleDateString('en-IN')}</td>
-                  <td className="p-3"><button type="button" onClick={() => restoreJob(j)} className="bg-emerald-600 text-white px-3 py-1 rounded text-xs font-semibold">Restore</button></td>
+                  <td className="p-3"><RestoreBtn onClick={() => restoreJob(j)} /></td>
                 </tr>
               ))}
             </tbody>

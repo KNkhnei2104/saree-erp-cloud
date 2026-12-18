@@ -2,6 +2,8 @@
 import React, { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { ensureCompanyAndProfile } from '@/lib/bootstrap';
+import { confirmBox } from '@/lib/dialogs';
+import { EditBtn, DeleteBtn, PrintLink, RestoreBtn, Actions } from '@/lib/rowButtons';
 import { uploadDesignPhoto } from '@/lib/photos';
 import { COUNTRIES, CountryCode, calcManufacturingCost, calcCountryEconomics } from '@/lib/calculations';
 
@@ -34,7 +36,7 @@ export default function ProductsPage() {
 
   const EDIT_KEYS = ['name','sku','design_number','fabric_name','colour','digital_print_design','fabric_rate_per_m','fabric_meters','print_rate_per_m','blouse_cost','stitching_cost','packaging_cost','labour_cost','other_cost','ad_budget_override','target_margin','launch_qty','prices','images'];
   async function deleteProduct(p: any) {
-    if (!confirm(`Design ${p.design_number} (${p.sku}) delete karvo?\n\nTame pachho laavi shako chho (Restore).`)) return;
+    if (!(await confirmBox(`Design ${p.design_number} (${p.sku}) delete karvo?\n\nTame pachho laavi shako chho (Restore).`))) return;
     const ctx = await ensureCompanyAndProfile();
     const { error } = await supabase.rpc('delete_product', { p_id: p.id, p_user_id: ctx?.user.id });
     if (error) return alert(error.message);
@@ -184,7 +186,7 @@ export default function ProductsPage() {
                 <td className="p-3 text-right font-bold text-emerald-700">{p.ready_qty}</td>
                 <td className="p-3 text-right text-amber-600">{p.reserved_qty}</td>
                 <td className="p-3 text-right">{p.dispatched_qty}</td>
-                <td className="p-3 text-right"><button type="button" onClick={() => startEdit(p)} className="text-blue-700 underline text-xs">Edit</button> <button type="button" onClick={() => deleteProduct(p)} className="text-rose-600 underline text-xs ml-2">Delete</button></td>
+                <td className="p-3"><Actions><EditBtn onClick={() => startEdit(p)} /><DeleteBtn onClick={() => deleteProduct(p)} /></Actions></td>
               </tr>
             ))}
           </tbody>
@@ -201,7 +203,7 @@ export default function ProductsPage() {
                 <tr key={x.id} className="border-t text-slate-500">
                   <td className="p-3 font-medium line-through">{x.design_number} <span className="text-xs">({x.sku})</span></td><td className="p-3">{x.name}</td>
                   <td className="p-3">{new Date(x.deleted_at).toLocaleDateString('en-IN')}</td>
-                  <td className="p-3"><button type="button" onClick={() => restoreItem(x)} className="bg-emerald-600 text-white px-3 py-1 rounded text-xs font-semibold">Restore</button></td>
+                  <td className="p-3"><RestoreBtn onClick={() => restoreItem(x)} /></td>
                 </tr>
               ))}
             </tbody>

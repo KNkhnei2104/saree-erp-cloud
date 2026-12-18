@@ -2,6 +2,8 @@
 import React, { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { ensureCompanyAndProfile } from '@/lib/bootstrap';
+import { confirmBox } from '@/lib/dialogs';
+import { EditBtn, DeleteBtn, PrintLink, RestoreBtn, Actions } from '@/lib/rowButtons';
 
 export default function GreyStockPage() {
   const supabase = createClient();
@@ -37,7 +39,7 @@ export default function GreyStockPage() {
   };
   function resetForm() { setForm(emptyForm); }
   async function deleteLot(l: any) {
-    if (!confirm(`Grey lot ${l.stock_code} (${l.supplier_name}) delete karvo?\n\nTame pachho laavi shako chho (Restore).`)) return;
+    if (!(await confirmBox(`Grey lot ${l.stock_code} (${l.supplier_name}) delete karvo?\n\nTame pachho laavi shako chho (Restore).`))) return;
     const ctx = await ensureCompanyAndProfile();
     const { error } = await supabase.rpc('delete_grey_purchase', { p_id: l.id, p_user_id: ctx?.user.id });
     if (error) return alert(error.message);
@@ -154,7 +156,7 @@ export default function GreyStockPage() {
                 <td className="p-3 text-right font-bold text-emerald-700">{l.available_grey_qty}</td>
                 <td className="p-3 text-right text-amber-600 font-semibold">{l.issued_printing_qty}</td>
                 <td className="p-3 text-right">₹{Number(l.total_amount).toLocaleString('en-IN')}</td>
-                <td className="p-3 text-right"><button type="button" onClick={() => startEdit(l)} className="text-blue-700 underline text-xs">Edit</button> <button type="button" onClick={() => deleteLot(l)} className="text-rose-600 underline text-xs ml-2">Delete</button></td>
+                <td className="p-3"><Actions><EditBtn onClick={() => startEdit(l)} /><DeleteBtn onClick={() => deleteLot(l)} /></Actions></td>
               </tr>
             ))}
           </tbody>
@@ -171,7 +173,7 @@ export default function GreyStockPage() {
                 <tr key={x.id} className="border-t text-slate-500">
                   <td className="p-3 font-medium line-through">{x.stock_code}</td><td className="p-3">{x.supplier_name}</td><td className="p-3 text-right">{x.total_qty}</td>
                   <td className="p-3">{new Date(x.deleted_at).toLocaleDateString('en-IN')}</td>
-                  <td className="p-3"><button type="button" onClick={() => restoreItem(x)} className="bg-emerald-600 text-white px-3 py-1 rounded text-xs font-semibold">Restore</button></td>
+                  <td className="p-3"><RestoreBtn onClick={() => restoreItem(x)} /></td>
                 </tr>
               ))}
             </tbody>

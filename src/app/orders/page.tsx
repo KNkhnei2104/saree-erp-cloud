@@ -3,6 +3,8 @@ import React, { useEffect, useState } from 'react';
 import Papa from 'papaparse';
 import { createClient } from '@/lib/supabase/client';
 import { ensureCompanyAndProfile } from '@/lib/bootstrap';
+import { confirmBox } from '@/lib/dialogs';
+import { EditBtn, DeleteBtn, PrintLink, RestoreBtn, Actions } from '@/lib/rowButtons';
 import { COUNTRIES, CountryCode, calcCountryEconomics } from '@/lib/calculations';
 
 export default function OrdersPage() {
@@ -44,7 +46,7 @@ export default function OrdersPage() {
     const note = o.stock_reserved ? 'Reserved saree pacha ready stock ma jase.'
       : ['Shipped', 'Delivered'].includes(o.order_status) ? 'Aa order Shipped/Delivered chhe, delete karta saree pacha ready stock ma jase (jane order thayo j nahi).'
       : 'Stock ma koi pherfar nahi thay.';
-    if (!confirm(`Order ${o.amazon_order_id} delete karvo?\n\n${note}\nTame pachho laavi shako chho (Restore).`)) return;
+    if (!(await confirmBox(`Order ${o.amazon_order_id} delete karvo?\n\n${note}\nTame pachho laavi shako chho (Restore).`))) return;
     const ctx = await ensureCompanyAndProfile();
     const { error } = await supabase.rpc('delete_amazon_order', { p_order_id: o.id, p_user_id: ctx?.user.id });
     if (error) return alert(error.message);
@@ -255,7 +257,7 @@ export default function OrdersPage() {
                     )}
                   </div>
                 </td>
-                <td className="p-3"><button type="button" onClick={() => startEditOrder(o)} className="text-blue-700 underline text-xs">Edit</button> <button type="button" onClick={() => deleteOrder(o)} className="text-rose-600 underline text-xs ml-2">Delete</button></td>
+                <td className="p-3"><Actions><EditBtn onClick={() => startEditOrder(o)} /><DeleteBtn onClick={() => deleteOrder(o)} /></Actions></td>
               </tr>
             ))}
             {shownOrders.length === 0 && <tr><td colSpan={10} className="p-6 text-center text-slate-500">Aa status ma koi order nathi.</td></tr>}
@@ -273,7 +275,7 @@ export default function OrdersPage() {
                 <tr key={x.id} className="border-t text-slate-500">
                   <td className="p-3 font-medium line-through">{x.amazon_order_id}</td><td className="p-3">{x.products?.sku || x.amazon_sku}</td><td className="p-3 text-right">{x.qty}</td>
                   <td className="p-3">{new Date(x.deleted_at).toLocaleDateString('en-IN')}</td>
-                  <td className="p-3"><button type="button" onClick={() => restoreItem(x)} className="bg-emerald-600 text-white px-3 py-1 rounded text-xs font-semibold">Restore</button></td>
+                  <td className="p-3"><RestoreBtn onClick={() => restoreItem(x)} /></td>
                 </tr>
               ))}
             </tbody>

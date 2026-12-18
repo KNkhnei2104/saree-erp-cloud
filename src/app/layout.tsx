@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { DICT, Lang } from '@/lib/i18n';
+import { DialogHost } from '@/lib/dialogs';
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -86,6 +87,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </div>
           ) : children}
         </main>
+      <DialogHost />
       </body>
     </html>
   );
