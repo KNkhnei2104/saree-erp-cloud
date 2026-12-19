@@ -19,7 +19,7 @@ export default function ProductsPage() {
     colour: 'Peach Floral', digital_print_design: 'Floral Blossom',
     fabric_rate_per_m: 120, fabric_meters: 6.3, print_rate_per_m: 45,
     blouse_cost: 80, stitching_cost: 60, packaging_cost: 45, labour_cost: 50, other_cost: 20,
-    ad_budget_override: 0, target_margin: 25, launch_qty: 50, images: [] as string[],
+    ad_budget_override: 0, target_margin: 25, launch_qty: 50, shipping_cost: 2700, images: [] as string[],
     prices: { US: 49.99, UK: 39.99, AE: 179, CA: 64.99, AU: 74.99 }
   });
 
@@ -34,7 +34,7 @@ export default function ProductsPage() {
 
   useEffect(() => { load(); }, []);
 
-  const EDIT_KEYS = ['name','sku','design_number','fabric_name','colour','digital_print_design','fabric_rate_per_m','fabric_meters','print_rate_per_m','blouse_cost','stitching_cost','packaging_cost','labour_cost','other_cost','ad_budget_override','target_margin','launch_qty','prices','images'];
+  const EDIT_KEYS = ['name','sku','design_number','fabric_name','colour','digital_print_design','fabric_rate_per_m','fabric_meters','print_rate_per_m','blouse_cost','stitching_cost','packaging_cost','labour_cost','other_cost','ad_budget_override','target_margin','launch_qty','prices','images','shipping_cost'];
   async function deleteProduct(p: any) {
     if (!(await confirmBox(`Design ${p.design_number} (${p.sku}) delete karvo?\n\nTame pachho laavi shako chho (Restore).`))) return;
     const ctx = await ensureCompanyAndProfile();
@@ -117,6 +117,7 @@ export default function ProductsPage() {
           <div><label className="text-xs font-semibold">Stitching ₹</label><input type="number" className="w-full border rounded p-2" value={form.stitching_cost} onChange={e => setForm({ ...form, stitching_cost: +e.target.value })} /></div>
           <div><label className="text-xs font-semibold">Packaging ₹</label><input type="number" className="w-full border rounded p-2" value={form.packaging_cost} onChange={e => setForm({ ...form, packaging_cost: +e.target.value })} /></div>
           <div><label className="text-xs font-semibold">Labour ₹</label><input type="number" className="w-full border rounded p-2" value={form.labour_cost} onChange={e => setForm({ ...form, labour_cost: +e.target.value })} /></div>
+          <div><label className="text-xs font-semibold">Shipping ₹ (avg / saree)</label><input type="number" min={0} className="w-full border rounded p-2" value={form.shipping_cost} onChange={e => setForm({ ...form, shipping_cost: +e.target.value })} /></div>
           <div><label className="text-xs font-semibold">Other Cost ₹</label><input type="number" className="w-full border rounded p-2" value={form.other_cost} onChange={e => setForm({ ...form, other_cost: +e.target.value })} /></div>
         </div>
 
@@ -151,7 +152,7 @@ export default function ProductsPage() {
 
         {company && (
           <div className="bg-slate-50 p-3 rounded-lg text-sm">
-            <div className="mb-2">Total Manufacturing Cost: <b>₹{mfg.toFixed(2)}</b> / saree</div>
+            <div className="mb-2">Total Manufacturing Cost: <b>₹{mfg.toFixed(2)}</b> / saree <span className="text-slate-600">+ Shipping <b>₹{Number(form.shipping_cost || 0).toFixed(0)}</b> = <b>₹{(mfg + Number(form.shipping_cost || 0)).toFixed(2)}</b> (fees ane ads pehla)</span></div>
             <div className="grid grid-cols-5 gap-2 text-xs">
               {(Object.keys(COUNTRIES) as CountryCode[]).map(k => {
                 const eco = calcCountryEconomics(form, k, form.prices[k] || 0, company.rates, company.country_cfg, form.target_margin);

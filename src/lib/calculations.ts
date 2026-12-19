@@ -35,7 +35,8 @@ export function calcCountryEconomics(
   const dap = c.m === 'DAP';
   const P = priceLocal * r;
   const mfg = calcManufacturingCost(p);
-  const ship = (dap ? c.shD : c.shO) + c.cr;
+  // Per-design average shipping (all-in) overrides the country default when set.
+  const ship = Number(p.shipping_cost) > 0 ? Number(p.shipping_cost) : (dap ? c.shD : c.shO) + c.cr;
   const duty = dap ? 0 : (P * c.du) / 100;
   const fees = (P * (c.ref + c.fx)) / 100 + c.fee * r + c.mo;
   const ads = Number(p.ad_budget_override) || c.ad;
