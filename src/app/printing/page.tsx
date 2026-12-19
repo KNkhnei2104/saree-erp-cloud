@@ -3,6 +3,8 @@ import React, { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { ensureCompanyAndProfile } from '@/lib/bootstrap';
 import { confirmBox } from '@/lib/dialogs';
+import { usePeriod } from '@/lib/period';
+import { downloadWorkbook } from '@/lib/excel';
 import { EditBtn, DeleteBtn, PrintLink, RestoreBtn, Actions } from '@/lib/rowButtons';
 import { COUNTRIES, CountryCode } from '@/lib/calculations';
 
@@ -20,6 +22,7 @@ export default function PrintingJobWorkPage() {
     expected_delivery_date: '', linked_amazon_order_id: '', notes: '',
     order_country: 'US', customer_name: '', order_price_local: '', order_qty: '',
   });
+  const { inRange, label } = usePeriod();
   const [editJob, setEditJob] = useState<any>(null);
   const [returnInput, setReturnInput] = useState<Record<string, { good: number; rej: number }>>({});
 
@@ -60,6 +63,16 @@ export default function PrintingJobWorkPage() {
     }
     alert(`Challan ${form.challan_number} issued!`);
     loadData();
+  }
+
+  function exportJobs() {
+    const rows = jobs.filter(j => !j.deleted_at && (inRange(j.issue_date) || j.qty_pending > 0));
+    downloadWorkbook(`printing-challans.xlsx`, [{ name: 'Printing Challans', rows: [
+      [`Digital printing job work: ${label}`], [],
+      ['Challan', 'Date', 'Vendor', 'Design No', 'SKU', 'Qty Issued', 'Received (good)', 'Rejected', 'Pending', 'Charge / saree Rs', 'Total charge Rs', 'Amazon Order ID', 'Status'],
+      ...rows.map(j => [j.challan_number, j.issue_date, j.vendor_name, j.design_number, j.products?.sku, j.qty_issued, j.qty_received, j.qty_rejected, j.qty_pending, Number(j.printing_charge_per_saree), Number(j.total_printing_charge), j.linked_amazon_order_id, j.status]),
+      [], ['TOTAL', '', '', '', '', rows.reduce((s, j) => s + j.qty_issued, 0), rows.reduce((s, j) => s + j.qty_received, 0), rows.reduce((s, j) => s + j.qty_rejected, 0), rows.reduce((s, j) => s + j.qty_pending, 0), '', rows.reduce((s, j) => s + Number(j.total_printing_charge), 0)],
+    ] }]);
   }
 
   async function deleteJob(j: any) {
@@ -129,7 +142,10 @@ export default function PrintingJobWorkPage() {
 
   return (
     <div className="p-6 space-y-6">
-      <h1 className="text-2xl font-bold">Digital Printing Job Work Management</h1>
+      <div className="flex flex-wrap justify-between items-center gap-3">
+        <h1 className="text-2xl font-bold">Digital Printing Job Work Management</h1>
+        <button type="button" onClick={() => exportJobs()} className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold print:hidden">Download Excel</button>
+      </div>
       <form onSubmit={handleIssueJob} className="bg-white p-5 rounded-xl border shadow-sm grid grid-cols-1 md:grid-cols-4 gap-4">
         <div><label className="text-xs font-semibold">Challan Number</label><input className="w-full border rounded p-2" value={form.challan_number} onChange={e => setForm({ ...form, challan_number: e.target.value })} required /></div>
         <div><label className="text-xs font-semibold">Printing Vendor</label><input className="w-full border rounded p-2" value={form.vendor_name} onChange={e => setForm({ ...form, vendor_name: e.target.value })} required /></div>
@@ -189,7 +205,7 @@ export default function PrintingJobWorkPage() {
             <tr><th className="p-3">Challan</th><th className="p-3">Vendor</th><th className="p-3">Design</th><th className="p-3 text-right">Issued</th><th className="p-3 text-right">Rec</th><th className="p-3 text-right">Rej</th><th className="p-3 text-right">Pending</th><th className="p-3">Receive Return</th><th className="p-3"></th></tr>
           </thead>
           <tbody>
-            {jobs.filter(j => !j.deleted_at).map(j => (
+            {jobs.filter(j => !j.deleted_at && (inRange(j.issue_date) || j.qty_pending > 0)).map(j => (
               <tr key={j.id} className="border-t">
                 <td className="p-3 font-medium">{j.challan_number}</td>
                 <td className="p-3">{j.vendor_name}</td>
@@ -214,13 +230,13 @@ export default function PrintingJobWorkPage() {
         </table>
       </div>
 
-      {jobs.some(j => j.deleted_at) && (
+      {jobs.some(j => j.deleted_at && inRange(j.issue_date)) && (
         <div className="bg-white rounded-xl border shadow-sm overflow-x-auto">
           <div className="p-3 font-bold border-b text-slate-700">Deleted Challans (pacha laavi shakay)</div>
           <table className="w-full text-sm text-left">
             <thead className="bg-slate-100"><tr><th className="p-3">Challan</th><th className="p-3">Vendor</th><th className="p-3">Design</th><th className="p-3 text-right">Issued</th><th className="p-3">Deleted On</th><th className="p-3"></th></tr></thead>
             <tbody>
-              {jobs.filter(j => j.deleted_at).map(j => (
+              {jobs.filter(j => j.deleted_at && inRange(j.issue_date)).map(j => (
                 <tr key={j.id} className="border-t text-slate-500">
                   <td className="p-3 font-medium line-through">{j.challan_number}</td><td className="p-3">{j.vendor_name}</td><td className="p-3">{j.design_number}</td>
                   <td className="p-3 text-right">{j.qty_issued}</td><td className="p-3">{new Date(j.deleted_at).toLocaleDateString('en-IN')}</td>

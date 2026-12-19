@@ -3,12 +3,14 @@ import React, { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { ensureCompanyAndProfile } from '@/lib/bootstrap';
 import { COUNTRIES, CountryCode } from '@/lib/calculations';
+import { usePeriod } from '@/lib/period';
 
 export default function DashboardPage() {
   const supabase = createClient();
   const [data, setData] = useState<any>({ grey: [], products: [], jobs: [], orders: [], expenses: [] });
   const [rates, setRates] = useState<Record<string, number>>({ USD: 84 });
   const [cur, setCur] = useState<'INR' | 'USD'>('INR');
+  const { inRange, label } = usePeriod();
 
   useEffect(() => {
     (async () => {
@@ -26,10 +28,11 @@ export default function DashboardPage() {
     })();
   }, []);
 
-  const totalGreyPurchased = data.grey.reduce((s: number, g: any) => s + g.total_qty, 0);
+  const ordersP = data.orders.filter((o: any) => inRange(o.order_date));
+  const totalGreyPurchased = data.grey.filter((g: any) => inRange(g.purchase_date)).reduce((s: number, g: any) => s + g.total_qty, 0);
   const availGrey = data.grey.reduce((s: number, g: any) => s + g.available_grey_qty, 0);
   const pendingPrinter = data.jobs.reduce((s: number, j: any) => s + j.qty_pending, 0);
-  const printedReceived = data.jobs.reduce((s: number, j: any) => s + j.qty_received, 0);
+  const printedReceived = data.jobs.filter((j: any) => inRange(j.issue_date)).reduce((s: number, j: any) => s + j.qty_received, 0);
   const readyStock = data.products.reduce((s: number, p: any) => s + p.ready_qty, 0);
   const reservedStock = data.products.reduce((s: number, p: any) => s + p.reserved_qty, 0);
   const dispatchedStock = data.products.reduce((s: number, p: any) => s + p.dispatched_qty, 0);
@@ -48,7 +51,7 @@ export default function DashboardPage() {
   const orderProfit = (o: any) => isSold(o) ? (o.cost_snapshot?.np || 0)
     : o.order_status === 'Returned' ? -((o.cost_snapshot?.ship || 0) + (o.cost_snapshot?.ads || 0)) : 0;
   const byCountry = (Object.keys(COUNTRIES) as CountryCode[]).map(k => {
-    const all = data.orders.filter((o: any) => o.country === k);
+    const all = ordersP.filter((o: any) => o.country === k);
     const sold = all.filter(isSold);
     return {
       k, qty: sold.reduce((s: number, o: any) => s + o.qty, 0),
@@ -59,19 +62,19 @@ export default function DashboardPage() {
     };
   }).filter(c => c.count > 0);
 
-  const soldOrders = data.orders.filter((o: any) => o.order_status === 'Shipped' || o.order_status === 'Delivered');
+  const soldOrders = ordersP.filter((o: any) => o.order_status === 'Shipped' || o.order_status === 'Delivered');
   const totalSales = soldOrders.reduce((s: number, o: any) => s + (o.cost_snapshot?.P || 0), 0);
-  const netProfit = data.orders.reduce((s: number, o: any) => {
+  const netProfit = ordersP.reduce((s: number, o: any) => {
     if (o.order_status === 'Shipped' || o.order_status === 'Delivered') return s + (o.cost_snapshot?.np || 0);
     if (o.order_status === 'Returned') return s - ((o.cost_snapshot?.ship || 0) + (o.cost_snapshot?.ads || 0));
     return s;
   }, 0);
 
   const stockCards = [
-    ['Total Grey Purchased', totalGreyPurchased],
+    ['Total Grey Purchased (period)', totalGreyPurchased],
     ['Available Grey Stock', availGrey],
     ['Pending With Printers', pendingPrinter],
-    ['Printed Received', printedReceived],
+    ['Printed Received (period)', printedReceived],
     ['Ready Stock (Available)', readyStock],
     ['Reserved for Amazon', reservedStock],
     ['Dispatched Stock', dispatchedStock],
@@ -87,6 +90,7 @@ export default function DashboardPage() {
           <button type="button" onClick={() => chooseCur('USD')} className={`px-4 py-2 ${cur === 'USD' ? 'bg-amber-500 text-slate-900' : 'bg-white text-slate-600'}`}>$ Dollar</button>
         </div>
       </div>
+      <div className="text-xs text-slate-500">Period: <b>{label}</b>. Sales, profit, grey purchased ane printed received = aa period nu. Baki stock cards = abhi nu balance.</div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bg-white p-4 rounded-xl border shadow-sm"><div className="text-xs text-slate-500">Amazon Total Sales</div><div className="text-2xl font-bold mt-1">{money(totalSales)}</div></div>
         <div className="bg-white p-4 rounded-xl border shadow-sm"><div className="text-xs text-slate-500">Total Cost</div><div className="text-2xl font-bold mt-1">{money(totalSales - netProfit)}</div></div>

@@ -4,6 +4,8 @@ import Papa from 'papaparse';
 import { createClient } from '@/lib/supabase/client';
 import { ensureCompanyAndProfile } from '@/lib/bootstrap';
 import { confirmBox } from '@/lib/dialogs';
+import { usePeriod } from '@/lib/period';
+import { downloadWorkbook } from '@/lib/excel';
 import { EditBtn, DeleteBtn, PrintLink, RestoreBtn, Actions } from '@/lib/rowButtons';
 import { COUNTRIES, CountryCode, calcCountryEconomics } from '@/lib/calculations';
 
@@ -14,6 +16,7 @@ export default function OrdersPage() {
   const [orders, setOrders] = useState<any[]>([]);
   const [jobs, setJobs] = useState<any[]>([]);
   const [delOrders, setDelOrders] = useState<any[]>([]);
+  const { inRange, label } = usePeriod();
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [pendingStatus, setPendingStatus] = useState<Record<string, string>>({});
   const STATUSES = ['Pending', 'Printing Required', 'Shipped', 'Delivered', 'Returned', 'Cancelled'];
@@ -169,12 +172,22 @@ export default function OrdersPage() {
     load();
   }
 
-  const shownOrders = statusFilter === 'All' ? orders : orders.filter(o => o.order_status === statusFilter);
+  const periodOrders = orders.filter(o => inRange(o.order_date) || ['Pending', 'Printing Required', 'Shipped'].includes(o.order_status));
+  const shownOrders = statusFilter === 'All' ? periodOrders : periodOrders.filter(o => o.order_status === statusFilter);
+
+  function exportOrders() {
+    downloadWorkbook(`amazon-orders.xlsx`, [{ name: 'Amazon Orders', rows: [
+      [`Amazon orders: ${label}`], [],
+      ['Date', 'Order ID', 'Customer', 'Country', 'Currency', 'SKU', 'Qty', 'Price / unit (local)', 'Total (local)', 'Sales Rs', 'Total cost Rs', 'Profit / Loss Rs', 'Status'],
+      ...shownOrders.map(o => [o.order_date, o.amazon_order_id, o.customer_name, o.country, (COUNTRIES[o.country as CountryCode] || COUNTRIES.US).currency, o.products?.sku || o.amazon_sku, o.qty, Number(o.selling_price_local), Number((Number(o.selling_price_local) * o.qty).toFixed(2)), Math.round(o.cost_snapshot?.P || 0), Math.round(o.cost_snapshot?.tot || 0), Math.round(o.cost_snapshot?.np || 0), o.order_status]),
+    ] }]);
+  }
 
   return (
     <div className="p-6 space-y-6">
       <div className="flex flex-wrap justify-between items-center gap-4">
         <h1 className="text-2xl font-bold">Amazon Global Orders (USA, UK, UAE, CA, AU)</h1>
+        <button type="button" onClick={() => exportOrders()} className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold print:hidden">Download Excel</button>
         <label className="bg-slate-800 text-white px-4 py-2 rounded-lg text-sm cursor-pointer">
           Import Amazon CSV
           <input type="file" accept=".csv" className="hidden" onChange={handleCsvUpload} />
@@ -218,7 +231,7 @@ export default function OrdersPage() {
 
       <div className="flex flex-wrap gap-2">
         {['All', ...STATUSES].map(st => {
-          const n = st === 'All' ? orders.length : orders.filter(o => o.order_status === st).length;
+          const n = st === 'All' ? periodOrders.length : periodOrders.filter(o => o.order_status === st).length;
           const on = statusFilter === st;
           return (
             <button key={st} type="button" onClick={() => setStatusFilter(st)}
@@ -265,13 +278,13 @@ export default function OrdersPage() {
         </table>
       </div>
 
-      {delOrders.length > 0 && (
+      {delOrders.filter(x => inRange(x.order_date)).length > 0 && (
         <div className="bg-white rounded-xl border shadow-sm overflow-x-auto">
           <div className="p-3 font-bold border-b text-slate-700">Deleted Orders (pacha laavi shakay)</div>
           <table className="w-full text-sm text-left">
             <thead className="bg-slate-100"><tr><th className="p-3">Order ID</th><th className="p-3">SKU</th><th className="p-3 text-right">Qty</th><th className="p-3">Deleted On</th><th className="p-3"></th></tr></thead>
             <tbody>
-              {delOrders.map(x => (
+              {delOrders.filter(x => inRange(x.order_date)).map(x => (
                 <tr key={x.id} className="border-t text-slate-500">
                   <td className="p-3 font-medium line-through">{x.amazon_order_id}</td><td className="p-3">{x.products?.sku || x.amazon_sku}</td><td className="p-3 text-right">{x.qty}</td>
                   <td className="p-3">{new Date(x.deleted_at).toLocaleDateString('en-IN')}</td>

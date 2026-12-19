@@ -3,11 +3,14 @@ import React, { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { ensureCompanyAndProfile } from '@/lib/bootstrap';
 import { confirmBox } from '@/lib/dialogs';
+import { usePeriod } from '@/lib/period';
+import { downloadWorkbook } from '@/lib/excel';
 import { EditBtn, DeleteBtn, PrintLink, RestoreBtn, Actions } from '@/lib/rowButtons';
 
 export default function GreyStockPage() {
   const supabase = createClient();
   const [lots, setLots] = useState<any[]>([]);
+  const { inRange, label } = usePeriod();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [delLots, setDelLots] = useState<any[]>([]);
   const [form, setForm] = useState({
@@ -37,6 +40,16 @@ export default function GreyStockPage() {
     fabric_name: 'Pure Organza Crepe Silk', fabric_type: 'Grey Unbleached', category: 'Digital Print Saree',
     total_qty: 100, rate_per_saree: 450, fabric_meters: 630, notes: '',
   };
+  function exportGrey() {
+    const rows = lots.filter(l => inRange(l.purchase_date));
+    downloadWorkbook(`grey-purchases.xlsx`, [{ name: 'Grey Purchases', rows: [
+      [`Grey purchases: ${label}`], [],
+      ['Date', 'Supplier', 'Invoice No', 'Stock Code', 'Lot No', 'Fabric', 'Qty (sarees)', 'Rate / saree Rs', 'Total Rs', 'Meters', 'Issued to printing', 'Available'],
+      ...rows.map(l => [l.purchase_date, l.supplier_name, l.invoice_number, l.stock_code, l.lot_number, l.fabric_name, l.total_qty, Number(l.rate_per_saree), Number(l.total_amount), Number(l.fabric_meters), l.issued_printing_qty, l.available_grey_qty]),
+      [], ['TOTAL', '', '', '', '', '', rows.reduce((s, l) => s + l.total_qty, 0), '', rows.reduce((s, l) => s + Number(l.total_amount), 0)],
+    ] }]);
+  }
+
   function resetForm() { setForm(emptyForm); }
   async function deleteLot(l: any) {
     if (!(await confirmBox(`Grey lot ${l.stock_code} (${l.supplier_name}) delete karvo?\n\nTame pachho laavi shako chho (Restore).`))) return;
@@ -123,7 +136,10 @@ export default function GreyStockPage() {
 
   return (
     <div className="p-6 space-y-6">
-      <h1 className="text-2xl font-bold">Grey Saree Bulk Purchase & Lot Generator</h1>
+      <div className="flex flex-wrap justify-between items-center gap-3">
+        <h1 className="text-2xl font-bold">Grey Saree Bulk Purchase & Lot Generator</h1>
+        <button type="button" onClick={() => exportGrey()} className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold print:hidden">Download Excel</button>
+      </div>
       <form onSubmit={handleSave} className="bg-white p-5 rounded-xl border shadow-sm grid grid-cols-1 md:grid-cols-4 gap-4">
         <div><label className="text-xs font-semibold">Purchase Date</label><input type="date" className="w-full border rounded p-2" value={form.purchase_date} onChange={e => setForm({ ...form, purchase_date: e.target.value })} required /></div>
         <div><label className="text-xs font-semibold">Supplier Name</label><input className="w-full border rounded p-2" placeholder="Surat Silk Mills" value={form.supplier_name} onChange={e => setForm({ ...form, supplier_name: e.target.value })} required /></div>
@@ -147,7 +163,7 @@ export default function GreyStockPage() {
             </tr>
           </thead>
           <tbody>
-            {lots.map(l => (
+            {lots.filter(l => inRange(l.purchase_date)).map(l => (
               <tr key={l.id} className="border-t">
                 <td className="p-3 font-bold">{l.stock_code}<div className="text-xs font-normal text-slate-500">{l.lot_number}</div></td>
                 <td className="p-3">{l.supplier_name}<div className="text-xs text-slate-500">{l.invoice_number} · {l.purchase_date}</div></td>
@@ -163,13 +179,13 @@ export default function GreyStockPage() {
         </table>
       </div>
 
-      {delLots.length > 0 && (
+      {delLots.filter(x => inRange(x.purchase_date)).length > 0 && (
         <div className="bg-white rounded-xl border shadow-sm overflow-x-auto">
           <div className="p-3 font-bold border-b text-slate-700">Deleted Grey Lots (pacha laavi shakay)</div>
           <table className="w-full text-sm text-left">
             <thead className="bg-slate-100"><tr><th className="p-3">Stock Code</th><th className="p-3">Supplier</th><th className="p-3 text-right">Qty</th><th className="p-3">Deleted On</th><th className="p-3"></th></tr></thead>
             <tbody>
-              {delLots.map(x => (
+              {delLots.filter(x => inRange(x.purchase_date)).map(x => (
                 <tr key={x.id} className="border-t text-slate-500">
                   <td className="p-3 font-medium line-through">{x.stock_code}</td><td className="p-3">{x.supplier_name}</td><td className="p-3 text-right">{x.total_qty}</td>
                   <td className="p-3">{new Date(x.deleted_at).toLocaleDateString('en-IN')}</td>
